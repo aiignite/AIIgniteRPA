@@ -1,0 +1,399 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  Box, Grid, Card, CardContent, Typography, Table, TableBody,
+  TableCell, TableContainer, TableHead, TableRow, Paper,
+  CircularProgress, TextField, MenuItem, Select, FormControl,
+  InputLabel, Chip, IconButton, Tooltip, Collapse, Checkbox,
+  FormControlLabel, InputAdornment,
+} from '@mui/material';
+import type { SelectChangeEvent } from '@mui/material';
+import {
+  Refresh as RefreshIcon, Search as SearchIcon,
+  Info as InfoIcon, Warning as WarningIcon,
+  Error as ErrorIcon, BugReport as DebugIcon,
+  KeyboardArrowDown as ExpandIcon,
+  KeyboardArrowUp as CollapseIcon,
+  InboxOutlined as EmptyIcon,
+} from '@mui/icons-material';
+import { logApi } from '../api';
+import dayjs from 'dayjs';
+
+/* ------------------------------------------------------------------ */
+/*  类型定义                                                           */
+/* ------------------------------------------------------------------ */
+
+interface LogEntry {
+  id: string;
+  instance_id: string;
+  node_id: string | null;
+  node_name: string | null;
+  action_type: string | null;
+  level: string;
+  message: string;
+  details: Record<string, unknown>;
+  screenshot_path: string | null;
+  duration_ms: number;
+  timestamp: string;
+}
+
+interface LogStats {
+  total: number;
+  info: number;
+  warnings: number;
+  errors: number;
+}
+
+/* ------------------------------------------------------------------ */
+/*  常量                                                               */
+/* ------------------------------------------------------------------ */
+
+const LEVEL_OPTIONS = [
+  { value: '', label: '全部级别' },
+  { value: 'info', label: '信息' },
+  { value: 'warning', label: '警告' },
+  { value: 'error', label: '错误' },
+  { value: 'debug', label: '调试' },
+];
+
+type ChipColor = 'info' | 'warning' | 'error' | 'default';
+
+interface LevelCfg {
+  color: ChipColor;
+  icon: React.ReactElement;
+  label: string;
+}
+
+const LEVEL_CFG: Record<string, LevelCfg> = {
+  info: { color: 'info', icon: <InfoIcon fontSize="small" />, label: '信息' },
+  warning: { color: 'warning', icon: <WarningIcon fontSize="small" />, label: '警告' },
+  error: { color: 'error', icon: <ErrorIcon fontSize="small" />, label: '错误' },
+  debug: { color: 'default', icon: <DebugIcon fontSize="small" />, label: '调试' },
+};
+
+interface StatCard {
+  key: keyof LogStats;
+  label: string;
+  color: string;
+  bg: string;
+}
+
+const STAT_CARDS: StatCard[] = [
+  { key: 'total', label: '总日志', color: '#6366f1', bg: 'rgba(99,102,241,0.08)' },
+  { key: 'info', label: '信息', color: '#2196f3', bg: 'rgba(33,150,243,0.08)' },
+  { key: 'warnings', label: '警告', color: '#f59e0b', bg: 'rgba(245,158,11,0.08)' },
+  { key: 'errors', label: '错误', color: '#ef4444', bg: 'rgba(239,68,68,0.08)' },
+];
+
+/* ------------------------------------------------------------------ */
+/*  LogRow 子组件 — 可展开行                                            */
+/* ------------------------------------------------------------------ */
+
+function LogRow({ log }: { log: LogEntry }) {
+  const [open, setOpen] = useState(false);
+  const cfg = LEVEL_CFG[log.level] || LEVEL_CFG.info;
+  const hasDetails = Boolean(log.details && Object.keys(log.details).length > 0);
+
+  return (
+    <>
+      <TableRow
+        hover
+        sx={{
+          cursor: hasDetails ? 'pointer' : 'default',
+          '& > *': { borderBottom: open ? 'unset' : undefined },
+        }}
+        onClick={() => {
+          if (hasDetails) setOpen((prev) => !prev);
+        }}
+      >
+        <TableCell padding="checkbox" sx={{ width: 48 }}>
+          {hasDetails && (
+            <IconButton size="small">
+              {open ? <CollapseIcon /> : <ExpandIcon />}
+            </IconButton>
+          )}
+        </TableCell>
+        <TableCell>
+          <Chip
+            icon={cfg.icon}
+            label={cfg.label}
+            color={cfg.color}
+            size="small"
+            variant="outlined"
+            sx={{ fontWeight: 600 }}
+          />
+        </TableCell>
+        <TableCell
+          sx={{
+            maxWidth: 360,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {log.message}
+        </TableCell>
+        <TableCell>{log.node_name || '-'}</TableCell>
+        <TableCell>
+          {log.action_type ? (
+            <Chip
+              label={log.action_type}
+              size="small"
+              variant="filled"
+              color="primary"
+              sx={{ fontWeight: 500 }}
+            />
+          ) : (
+            '-'
+          )}
+        </TableCell>
+        <TableCell>
+          {log.duration_ms > 0 ? `${log.duration_ms} ms` : '-'}
+        </TableCell>
+        <TableCell sx={{ whiteSpace: 'nowrap' }}>
+          {dayjs(log.timestamp).format('YYYY-MM-DD HH:mm:ss')}
+        </TableCell>
+      </TableRow>
+
+      {hasDetails && (
+        <TableRow>
+          <TableCell colSpan={7} sx={{ py: 0 }}>
+            <Collapse in={open} timeout="auto" unmountOnExit>
+              <Box sx={{ m: 2 }}>
+                <Typography variant="subtitle2" gutterBottom>
+                  详细数据
+                </Typography>
+                <Paper
+                  variant="outlined"
+                  sx={{
+                    p: 2,
+                    bgcolor: 'background.default',
+                    maxHeight: 300,
+                    overflow: 'auto',
+                    fontFamily: 'monospace',
+                    fontSize: 13,
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-all',
+                  }}
+                >
+                  {JSON.stringify(log.details, null, 2)}
+                </Paper>
+              </Box>
+            </Collapse>
+          </TableCell>
+        </TableRow>
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  主组件                                                             */
+/* ------------------------------------------------------------------ */
+
+export default function Logs() {
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [stats, setStats] = useState<LogStats>({
+    total: 0, info: 0, warnings: 0, errors: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [level, setLevel] = useState('');
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  /* ---------- 数据获取 ---------- */
+
+  const fetchData = useCallback(async () => {
+    try {
+      const params: Record<string, string> = {};
+      if (search.trim()) params.search = search.trim();
+      if (level) params.level = level;
+      const [logsRes, statsRes] = await Promise.all([
+        logApi.list(params),
+        logApi.stats(),
+      ]);
+      setLogs(logsRes.data as LogEntry[]);
+      setStats(statsRes.data as LogStats);
+    } catch (err) {
+      console.error('Failed to fetch logs', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [search, level]);
+
+  useEffect(() => {
+    setLoading(true);
+    fetchData();
+  }, [fetchData]);
+
+  /* ---------- 自动刷新 ---------- */
+
+  useEffect(() => {
+    if (autoRefresh) {
+      timerRef.current = setInterval(fetchData, 5000);
+    }
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [autoRefresh, fetchData]);
+
+  const handleRefresh = () => {
+    setLoading(true);
+    fetchData();
+  };
+
+  const handleLevelChange = (e: SelectChangeEvent) => {
+    setLevel(e.target.value);
+  };
+
+  /* ---------- 渲染 ---------- */
+
+  return (
+    <Box sx={{ p: 3 }}>
+      {/* 页面标题 */}
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          mb: 3,
+        }}
+      >
+        <Box>
+          <Typography variant="h4" fontWeight={700}>
+            执行日志
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            查看流程执行的详细日志记录
+          </Typography>
+        </Box>
+        <Tooltip title="刷新">
+          <IconButton onClick={handleRefresh} color="primary">
+            <RefreshIcon />
+          </IconButton>
+        </Tooltip>
+      </Box>
+
+      {/* 统计卡片 */}
+      <Grid container spacing={2} sx={{ mb: 3 }}>
+        {STAT_CARDS.map((c) => (
+          <Grid item xs={6} sm={3} key={c.key}>
+            <Card
+              variant="outlined"
+              sx={{ bgcolor: c.bg, borderColor: 'transparent' }}
+            >
+              <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
+                <Typography variant="body2" color="text.secondary" gutterBottom>
+                  {c.label}
+                </Typography>
+                <Typography
+                  variant="h4"
+                  fontWeight={700}
+                  sx={{ color: c.color }}
+                >
+                  {stats[c.key]}
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+        ))}
+      </Grid>
+
+      {/* 过滤栏 */}
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 2,
+          mb: 3,
+          display: 'flex',
+          gap: 2,
+          flexWrap: 'wrap',
+          alignItems: 'center',
+        }}
+      >
+        <TextField
+          size="small"
+          placeholder="搜索日志..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          sx={{ minWidth: 240 }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" color="action" />
+              </InputAdornment>
+            ),
+          }}
+        />
+        <FormControl size="small" sx={{ minWidth: 150 }}>
+          <InputLabel>日志级别</InputLabel>
+          <Select
+            value={level}
+            label="日志级别"
+            onChange={handleLevelChange}
+          >
+            {LEVEL_OPTIONS.map((opt) => (
+              <MenuItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={autoRefresh}
+              onChange={(e) => setAutoRefresh(e.target.checked)}
+              size="small"
+            />
+          }
+          label={<Typography variant="body2">自动刷新 (5s)</Typography>}
+        />
+      </Paper>
+
+      {/* 内容区域 */}
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
+          <CircularProgress />
+        </Box>
+      ) : logs.length === 0 ? (
+        <Paper
+          variant="outlined"
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            py: 8,
+          }}
+        >
+          <EmptyIcon sx={{ fontSize: 56, color: 'text.disabled', mb: 1 }} />
+          <Typography color="text.secondary">暂无日志记录</Typography>
+        </Paper>
+      ) : (
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell padding="checkbox" sx={{ width: 48 }} />
+                <TableCell sx={{ fontWeight: 600 }}>级别</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>消息</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>节点</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>动作类型</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>耗时</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>时间</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {logs.map((log) => (
+                <LogRow key={log.id} log={log} />
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+    </Box>
+  );
+}

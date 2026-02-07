@@ -1,0 +1,419 @@
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Box,
+  Typography,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Paper,
+  Chip,
+  IconButton,
+  Tooltip,
+  LinearProgress,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
+  Snackbar,
+  Alert,
+  List,
+  ListItem,
+  ListItemIcon,
+  ListItemText,
+} from '@mui/material';
+import {
+  Refresh as RefreshIcon,
+  Visibility as ViewIcon,
+  Delete as DeleteIcon,
+  Stop as StopIcon,
+  InboxOutlined as EmptyIcon,
+  Info as InfoIcon,
+  Warning as WarningIcon,
+  Error as ErrorIcon,
+  BugReport as DebugIcon,
+  CheckCircle as SuccessIcon,
+} from '@mui/icons-material';
+import { instanceApi, logApi } from '../api';
+import dayjs from 'dayjs';
+
+/* ------------------------------------------------------------------ */
+/*  类型定义                                                           */
+/* ------------------------------------------------------------------ */
+
+interface Instance {
+  id: string;
+  workflow_name: string;
+  status: 'running' | 'completed' | 'failed' | 'pending' | 'cancelled';
+  progress: number;
+  triggered_by: 'manual' | 'schedule' | 'api';
+  started_at: string | null;
+  finished_at: string | null;
+  variables: Record<string, unknown> | null;
+  error_message: string | null;
+}
+
+interface LogEntry {
+  id: string;
+  instance_id: string;
+  node_id: string | null;
+  node_name: string | null;
+  action_type: string | null;
+  level: string;
+  message: string;
+  details: Record<string, unknown>;
+  screenshot_path: string | null;
+  duration_ms: number;
+  timestamp: string;
+}
+
+/* ------------------------------------------------------------------ */
+/*  常量映射                                                           */
+/* ------------------------------------------------------------------ */
+
+type ChipColor = 'success' | 'info' | 'error' | 'warning' | 'default';
+
+const STATUS_MAP: Record<string, { color: ChipColor; label: string }> = {
+  completed: { color: 'success', label: '已完成' },
+  running:   { color: 'info',    label: '运行中' },
+  failed:    { color: 'error',   label: '失败' },
+  pending:   { color: 'warning', label: '等待中' },
+  cancelled: { color: 'default', label: '已取消' },
+};
+
+const TRIGGER_MAP: Record<string, string> = {
+  manual:   '手动',
+  schedule: '计划',
+  api:      'API',
+};
+
+const LOG_LEVEL_ICON: Record<string, React.ReactElement> = {
+  info:    <InfoIcon fontSize="small" color="info" />,
+  warning: <WarningIcon fontSize="small" color="warning" />,
+  error:   <ErrorIcon fontSize="small" color="error" />,
+  debug:   <DebugIcon fontSize="small" color="action" />,
+  success: <SuccessIcon fontSize="small" color="success" />,
+};
+
+/* ------------------------------------------------------------------ */
+/*  组件                                                               */
+/* ------------------------------------------------------------------ */
+
+export default function Instances() {
+  /* ---- 状态 ---- */
+  const [instances, setInstances] = useState<Instance[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // 日志对话框
+  const [logDialogOpen, setLogDialogOpen] = useState(false);
+  const [logDialogTitle, setLogDialogTitle] = useState('');
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+
+  // 删除确认对话框
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Instance | null>(null);
+
+  // 通知
+  const [snackbar, setSnackbar] = useState<{
+    open: boolean;
+    message: string;
+    severity: 'success' | 'error' | 'info';
+  }>({ open: false, message: '', severity: 'info' });
+
+  /* ---- 数据加载 ---- */
+  const fetchInstances = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await instanceApi.list();
+      setInstances(res.data?.data ?? res.data ?? []);
+    } catch {
+      showSnackbar('加载实例列表失败', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchInstances();
+  }, [fetchInstances]);
+
+  /* ---- 工具函数 ---- */
+  const showSnackbar = (message: string, severity: 'success' | 'error' | 'info') => {
+    setSnackbar({ open: true, message, severity });
+  };
+
+  /* ---- 查看日志 ---- */
+  const handleViewLogs = async (instance: Instance) => {
+    setLogDialogTitle(`日志 - ${instance.workflow_name}`);
+    setLogDialogOpen(true);
+    setLogsLoading(true);
+    setLogs([]);
+    try {
+      const res = await logApi.list({ instance_id: instance.id });
+      setLogs(res.data?.data ?? res.data ?? []);
+    } catch {
+      showSnackbar('加载日志失败', 'error');
+    } finally {
+      setLogsLoading(false);
+    }
+  };
+
+  /* ---- 停止实例 ---- */
+  const handleStop = async (instance: Instance) => {
+    try {
+      await instanceApi.stop(instance.id);
+      showSnackbar('已发送停止指令', 'success');
+      fetchInstances();
+    } catch {
+      showSnackbar('停止实例失败', 'error');
+    }
+  };
+
+  /* ---- 删除实例 ---- */
+  const handleDeleteClick = (instance: Instance) => {
+    setDeleteTarget(instance);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    try {
+      await instanceApi.delete(deleteTarget.id);
+      showSnackbar('实例已删除', 'success');
+      setDeleteDialogOpen(false);
+      setDeleteTarget(null);
+      fetchInstances();
+    } catch {
+      showSnackbar('删除实例失败', 'error');
+    }
+  };
+
+  /* ---- 渲染 ---- */
+  return (
+    <Box>
+      {/* 顶部加载条 */}
+      {loading && <LinearProgress sx={{ mb: 1 }} />}
+
+      {/* 头部 */}
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          mb: 3,
+        }}
+      >
+        <Box>
+          <Typography variant="h4" fontWeight={700}>
+            运行实例
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            查看和管理流程执行实例
+          </Typography>
+        </Box>
+        <Tooltip title="刷新">
+          <IconButton onClick={fetchInstances} color="primary">
+            <RefreshIcon />
+          </IconButton>
+        </Tooltip>
+      </Box>
+
+      {/* 表格 */}
+      <TableContainer component={Paper} variant="outlined">
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableCell>流程名称</TableCell>
+              <TableCell>状态</TableCell>
+              <TableCell sx={{ minWidth: 180 }}>进度</TableCell>
+              <TableCell>触发方式</TableCell>
+              <TableCell>开始时间</TableCell>
+              <TableCell align="right">操作</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {!loading && instances.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6}>
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      py: 6,
+                    }}
+                  >
+                    <EmptyIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
+                    <Typography color="text.secondary">暂无运行实例</Typography>
+                  </Box>
+                </TableCell>
+              </TableRow>
+            )}
+
+            {instances.map((inst) => {
+              const statusCfg = STATUS_MAP[inst.status] ?? {
+                color: 'default' as ChipColor,
+                label: inst.status,
+              };
+
+              return (
+                <TableRow key={inst.id} hover>
+                  {/* 流程名称 */}
+                  <TableCell>
+                    <Typography variant="body2" fontWeight={600}>
+                      {inst.workflow_name}
+                    </Typography>
+                  </TableCell>
+
+                  {/* 状态 */}
+                  <TableCell>
+                    <Chip
+                      label={statusCfg.label}
+                      color={statusCfg.color}
+                      size="small"
+                    />
+                  </TableCell>
+
+                  {/* 进度 */}
+                  <TableCell>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <LinearProgress
+                        variant="determinate"
+                        value={inst.progress ?? 0}
+                        sx={{ flex: 1, height: 8, borderRadius: 4 }}
+                      />
+                      <Typography variant="caption" color="text.secondary" sx={{ minWidth: 36 }}>
+                        {inst.progress ?? 0}%
+                      </Typography>
+                    </Box>
+                  </TableCell>
+
+                  {/* 触发方式 */}
+                  <TableCell>
+                    <Chip
+                      label={TRIGGER_MAP[inst.triggered_by] ?? inst.triggered_by}
+                      variant="outlined"
+                      size="small"
+                    />
+                  </TableCell>
+
+                  {/* 开始时间 */}
+                  <TableCell>
+                    <Typography variant="body2" color="text.secondary">
+                      {inst.started_at
+                        ? dayjs(inst.started_at).format('YYYY-MM-DD HH:mm:ss')
+                        : '-'}
+                    </Typography>
+                  </TableCell>
+
+                  {/* 操作 */}
+                  <TableCell align="right">
+                    <Tooltip title="查看日志">
+                      <IconButton size="small" onClick={() => handleViewLogs(inst)}>
+                        <ViewIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    {inst.status === 'running' && (
+                      <Tooltip title="停止">
+                        <IconButton
+                          size="small"
+                          color="warning"
+                          onClick={() => handleStop(inst)}
+                        >
+                          <StopIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    <Tooltip title="删除">
+                      <IconButton
+                        size="small"
+                        color="error"
+                        onClick={() => handleDeleteClick(inst)}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      {/* ---- 日志对话框 ---- */}
+      <Dialog
+        open={logDialogOpen}
+        onClose={() => setLogDialogOpen(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>{logDialogTitle}</DialogTitle>
+        <DialogContent dividers>
+          {logsLoading && <LinearProgress sx={{ mb: 2 }} />}
+          {!logsLoading && logs.length === 0 && (
+            <Typography color="text.secondary" align="center" sx={{ py: 4 }}>
+              暂无日志记录
+            </Typography>
+          )}
+          {logs.length > 0 && (
+            <List dense disablePadding>
+              {logs.map((log) => (
+                <ListItem key={log.id} divider>
+                  <ListItemIcon sx={{ minWidth: 36 }}>
+                    {LOG_LEVEL_ICON[log.level] ?? <InfoIcon fontSize="small" />}
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={log.message}
+                    secondary={dayjs(log.timestamp).format('HH:mm:ss.SSS')}
+                    primaryTypographyProps={{ variant: 'body2' }}
+                    secondaryTypographyProps={{ variant: 'caption' }}
+                  />
+                </ListItem>
+              ))}
+            </List>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLogDialogOpen(false)}>关闭</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ---- 删除确认对话框 ---- */}
+      <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)}>
+        <DialogTitle>确认删除</DialogTitle>
+        <DialogContent>
+          <Typography>
+            确定要删除实例 <strong>{deleteTarget?.workflow_name}</strong> 吗？此操作不可撤销。
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteDialogOpen(false)}>取消</Button>
+          <Button color="error" variant="contained" onClick={handleDeleteConfirm}>
+            删除
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ---- Snackbar 通知 ---- */}
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={3000}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity={snackbar.severity}
+          variant="filled"
+          onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+}

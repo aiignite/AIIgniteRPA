@@ -1,0 +1,16 @@
+{
+  "name": "测试导入流程",
+  "nodes": [
+    { "id": "start-1", "type": "start", "position": { "x": 300, "y": 50 }, "data": { "label": "开始", "nodeType": "start" } },
+    { "id": "click-1", "type": "click", "position": { "x": 300, "y": 200 }, "data": { "label": "点击目标", "nodeType": "click", "params": { "x": 100, "y": 200, "timeout_seconds": 10 } } },
+    { "id": "wait-1", "type": "wait", "position": { "x": 300, "y": 350 }, "data": { "label": "等待2秒", "nodeType": "wait", "params": { "seconds": 2 } } },
+    { "id": "type-1", "type": "typeText", "position": { "x": 300, "y": 500 }, "data": { "label": "输入数据", "nodeType": "typeText", "params": { "text": "Hello RPA" } } },
+    { "id": "end-1", "type": "end", "position": { "x": 300, "y": 650 }, "data": { "label": "结束", "nodeType": "end" } }
+  ],
+  "edges": [
+    { "id": "e1", "source": "start-1", "target": "click-1", "type": "smoothstep", "animated": true },
+    { "id": "e2", "source": "click-1", "target": "wait-1", "type": "smoothstep", "animated": true },
+    { "id": "e3", "source": "wait-1", "target": "type-1", "type": "smoothstep", "animated": true },
+    { "id": "e4", "source": "type-1", "target": "end-1", "type": "smoothstep", "animated": true }
+  ]
+}
