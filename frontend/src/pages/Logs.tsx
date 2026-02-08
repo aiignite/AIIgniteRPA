@@ -152,7 +152,9 @@ function LogRow({ log }: { log: LogEntry }) {
           {log.duration_ms > 0 ? `${log.duration_ms} ms` : '-'}
         </TableCell>
         <TableCell sx={{ whiteSpace: 'nowrap' }}>
-          {dayjs(log.timestamp).format('YYYY-MM-DD HH:mm:ss')}
+          <Tooltip title={dayjs(log.timestamp).format('YYYY-MM-DD HH:mm:ss')} placement="top">
+            <span>{dayjs(log.timestamp).fromNow()}</span>
+          </Tooltip>
         </TableCell>
       </TableRow>
 

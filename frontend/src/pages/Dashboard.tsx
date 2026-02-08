@@ -460,12 +460,12 @@ export default function Dashboard() {
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" color="text.secondary">
-                            {inst.started_at ? dayjs(inst.started_at).format('MM-DD HH:mm:ss') : '-'}
+                            {inst.started_at ? dayjs(inst.started_at).fromNow() : '-'}
                           </Typography>
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" color="text.secondary">
-                            {inst.finished_at ? dayjs(inst.finished_at).format('MM-DD HH:mm:ss') : '-'}
+                            {inst.finished_at ? dayjs(inst.finished_at).fromNow() : '-'}
                           </Typography>
                         </TableCell>
                       </TableRow>

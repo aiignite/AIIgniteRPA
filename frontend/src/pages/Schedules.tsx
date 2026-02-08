@@ -371,7 +371,13 @@ export default function Schedules() {
                       </Box>
                     ) : '-'}
                   </TableCell>
-                  <TableCell>{formatTime(schedule.last_run_at)}</TableCell>
+                  <TableCell>
+                    {schedule.last_run_at ? (
+                      <Tooltip title={dayjs(schedule.last_run_at).format('YYYY-MM-DD HH:mm:ss')} placement="top">
+                        <span>{dayjs(schedule.last_run_at).fromNow()}</span>
+                      </Tooltip>
+                    ) : '-'}
+                  </TableCell>
                   <TableCell align="center">
                     <Tooltip title="编辑">
                       <IconButton size="small" onClick={() => openEdit(schedule)}>

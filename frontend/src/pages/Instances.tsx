@@ -460,11 +460,13 @@ export default function Instances() {
 
                   {/* 开始时间 */}
                   <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {inst.started_at
-                        ? dayjs(inst.started_at).format('YYYY-MM-DD HH:mm:ss')
-                        : '-'}
-                    </Typography>
+                    <Tooltip title={inst.started_at ? dayjs(inst.started_at).format('YYYY-MM-DD HH:mm:ss') : ''} placement="top">
+                      <Typography variant="body2" color="text.secondary" sx={{ cursor: 'default' }}>
+                        {inst.started_at
+                          ? dayjs(inst.started_at).fromNow()
+                          : '-'}
+                      </Typography>
+                    </Tooltip>
                   </TableCell>
 
                   {/* 耗时 */}

@@ -24,6 +24,7 @@ import {
   Select,
   FormControl,
   InputLabel,
+  Tooltip,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -51,6 +52,7 @@ interface Workflow {
   run_count: number;
   last_run_status: string | null;
   last_run_at: string | null;
+  tags: string[];
   updated_at: string;
 }
 
@@ -178,10 +180,12 @@ export default function Workflows() {
   const handleDuplicate = async () => {
     if (!selectedId) return;
     try {
-      await workflowApi.duplicate(selectedId);
+      const res = await workflowApi.duplicate(selectedId);
+      setSnackbar({ open: true, message: `已复制为「${res.data.name}」`, severity: 'success' });
       loadWorkflows();
     } catch (err) {
       console.error(err);
+      setSnackbar({ open: true, message: '复制流程失败', severity: 'error' });
     }
     setAnchorEl(null);
   };
@@ -190,9 +194,11 @@ export default function Workflows() {
     if (!selectedId) return;
     try {
       await workflowApi.delete(selectedId);
+      setSnackbar({ open: true, message: '流程已删除', severity: 'success' });
       loadWorkflows();
     } catch (err) {
       console.error(err);
+      setSnackbar({ open: true, message: '删除失败', severity: 'error' });
     }
     setDeleteDialog(false);
     setAnchorEl(null);
@@ -422,12 +428,22 @@ export default function Workflows() {
                           }
                         />
                       )}
+                      {wf.tags?.slice(0, 3).map((tag) => (
+                        <Chip key={tag} label={tag} size="small" variant="outlined" sx={{ maxWidth: 80 }} />
+                      ))}
+                      {(wf.tags?.length || 0) > 3 && (
+                        <Tooltip title={wf.tags.join(', ')}>
+                          <Chip label={`+${wf.tags.length - 3}`} size="small" variant="outlined" />
+                        </Tooltip>
+                      )}
                     </Box>
                   </CardContent>
                   <CardActions sx={{ px: 2, pb: 2 }}>
-                    <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
-                      更新于 {dayjs(wf.updated_at).format('YYYY-MM-DD HH:mm')}
-                    </Typography>
+                    <Tooltip title={dayjs(wf.updated_at).format('YYYY-MM-DD HH:mm:ss')} placement="top">
+                      <Typography variant="caption" color="text.secondary" sx={{ flex: 1, cursor: 'default' }}>
+                        更新于 {dayjs(wf.updated_at).fromNow()}
+                      </Typography>
+                    </Tooltip>
                     <IconButton
                       size="small"
                       color="primary"
