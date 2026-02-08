@@ -22,6 +22,9 @@ class Schedule(Base):
     next_run = Column(DateTime, nullable=True)
     last_run = Column(DateTime, nullable=True)
     run_count = Column(String(20), default="0")
+
+    # 指定执行节点（可选，为 None 时在本机执行）
+    agent_id = Column(UUID(as_uuid=True), ForeignKey("agents.id"), nullable=True, index=True)
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -29,6 +32,7 @@ class Schedule(Base):
     # Relationships
     user = relationship("User", back_populates="schedules")
     workflow = relationship("Workflow", back_populates="schedules")
+    agent = relationship("Agent")
     instances = relationship("WorkflowInstance", backref="schedule_ref", foreign_keys="WorkflowInstance.schedule_id")
 
     def __repr__(self):

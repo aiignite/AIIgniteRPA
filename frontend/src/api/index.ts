@@ -95,8 +95,10 @@ export const scheduleApi = {
   list: (params?: { workflow_id?: string; is_active?: boolean }) =>
     api.get('/schedules/', { params }),
   get: (id: string) => api.get(`/schedules/${id}`),
-  create: (data: any) => api.post('/schedules/', data),
-  update: (id: string, data: any) => api.put(`/schedules/${id}`, data),
+  create: (data: { name: string; workflow_id: string; cron_expression: string; is_active?: boolean; agent_id?: string | null }) =>
+    api.post('/schedules/', data),
+  update: (id: string, data: { name?: string; cron_expression?: string; is_active?: boolean; agent_id?: string | null }) =>
+    api.put(`/schedules/${id}`, data),
   delete: (id: string) => api.delete(`/schedules/${id}`),
   toggle: (id: string) => api.post(`/schedules/${id}/toggle`),
 };
@@ -163,6 +165,9 @@ export const agentApi = {
   update: (id: string, data: Partial<Pick<Agent, 'name' | 'host' | 'port' | 'description' | 'tags' | 'is_active'>>) =>
     api.put(`/agents/${id}`, data),
   approve: (id: string) => api.post(`/agents/${id}/approve`),
+  delete: (id: string) => api.delete(`/agents/${id}`),
+  check: (id: string) => api.post(`/agents/${id}/check`),
+  downloadPackageUrl: '/api/agents/download/package',
 };
 
 // System APIs

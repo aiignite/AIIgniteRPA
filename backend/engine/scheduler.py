@@ -10,6 +10,7 @@ from database import SessionLocal
 from models.schedule import Schedule
 from models.workflow import Workflow
 from models.instance import WorkflowInstance, InstanceStatus
+from models.agent import Agent, AgentStatus
 from engine.executor import WorkflowExecutor
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,42 @@ def _run_workflow(instance_id, workflow_nodes, workflow_edges):
         executor.execute(instance, workflow_nodes, workflow_edges)
     finally:
         db.close()
+
+
+def _dispatch_to_agent(agent, instance_id, workflow_nodes, workflow_edges):
+    """将计划任务派发到远程 Agent 执行。"""
+    from config import settings
+    import httpx
+
+    callback_url = settings.BACKEND_EXTERNAL_URL
+    payload = {
+        "instance_id": str(instance_id),
+        "nodes": workflow_nodes,
+        "edges": workflow_edges,
+        "callback_url": callback_url,
+    }
+    try:
+        resp = httpx.post(
+            f"http://{agent.host}:{agent.port}/execute",
+            json=payload,
+            timeout=10,
+            headers={"X-Agent-Token": settings.AGENT_TOKEN},
+        )
+        if resp.status_code not in (200, 202):
+            raise Exception(f"Agent 返回 {resp.status_code}")
+        logger.info(f"计划任务已派发到 Agent {agent.name}")
+    except Exception as e:
+        logger.error(f"派发到 Agent {agent.name} 失败: {e}")
+        db = SessionLocal()
+        try:
+            inst = db.query(WorkflowInstance).filter(WorkflowInstance.id == instance_id).first()
+            if inst:
+                inst.status = InstanceStatus.FAILED.value
+                inst.error_message = f"Agent 派发失败: {e}"
+                inst.finished_at = datetime.utcnow()
+                db.commit()
+        finally:
+            db.close()
 
 
 def _check_schedules():
@@ -64,6 +101,7 @@ def _check_schedules():
                         triggered_by="schedule",
                         schedule_id=schedule.id,
                         user_id=schedule.user_id,
+                        agent_id=schedule.agent_id,
                     )
                     db.add(instance)
                     db.commit()
@@ -78,11 +116,24 @@ def _check_schedules():
                     schedule.next_run = cron.get_next(datetime)
                     db.commit()
 
-                    # 在后台线程执行工作流
-                    thread = threading.Thread(
-                        target=_run_workflow,
-                        args=(instance.id, workflow.nodes_data or [], workflow.edges_data or [])
-                    )
+                    # 根据是否指定 Agent 决定执行方式
+                    agent = None
+                    if schedule.agent_id:
+                        agent = db.query(Agent).filter(
+                            Agent.id == schedule.agent_id,
+                            Agent.is_active == True,
+                        ).first()
+
+                    if agent:
+                        thread = threading.Thread(
+                            target=_dispatch_to_agent,
+                            args=(agent, instance.id, workflow.nodes_data or [], workflow.edges_data or [])
+                        )
+                    else:
+                        thread = threading.Thread(
+                            target=_run_workflow,
+                            args=(instance.id, workflow.nodes_data or [], workflow.edges_data or [])
+                        )
                     thread.daemon = True
                     thread.start()
 

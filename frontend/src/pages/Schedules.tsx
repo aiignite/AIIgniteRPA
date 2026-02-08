@@ -26,6 +26,7 @@ import {
   FormControl,
   InputLabel,
   Stack,
+  Chip,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -34,7 +35,7 @@ import {
   InboxOutlined as EmptyIcon,
   Schedule as SchedulePickerIcon,
 } from '@mui/icons-material';
-import { scheduleApi, workflowApi } from '../api';
+import { scheduleApi, workflowApi, agentApi, Agent } from '../api';
 import CronPicker from '../components/CronPicker';
 import dayjs from 'dayjs';
 
@@ -54,6 +55,8 @@ interface Schedule {
   created_at: string;
   updated_at: string;
   description: string | null;
+  agent_id: string | null;
+  agent_name: string;
 }
 
 interface Workflow {
@@ -66,6 +69,7 @@ interface FormData {
   description: string;
   workflow_id: string;
   cron_expression: string;
+  agent_id: string;
 }
 
 const EMPTY_FORM: FormData = {
@@ -73,6 +77,7 @@ const EMPTY_FORM: FormData = {
   description: '',
   workflow_id: '',
   cron_expression: '',
+  agent_id: '',
 };
 
 /* ------------------------------------------------------------------ */
@@ -83,6 +88,7 @@ export default function Schedules() {
   /* ---- state ---------------------------------------------------- */
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(false);
 
   // 创建/编辑对话框
@@ -149,10 +155,21 @@ export default function Schedules() {
     }
   }, []);
 
+  const fetchAgents = useCallback(async () => {
+    try {
+      const res = await agentApi.list();
+      // 只显示已激活的 Agent
+      setAgents((res.data || []).filter((a: Agent) => a.is_active));
+    } catch {
+      // 忽略
+    }
+  }, []);
+
   useEffect(() => {
     fetchSchedules();
     fetchWorkflows();
-  }, [fetchSchedules, fetchWorkflows]);
+    fetchAgents();
+  }, [fetchSchedules, fetchWorkflows, fetchAgents]);
 
   /* ---- 切换启用状态 ---------------------------------------------- */
 
@@ -183,6 +200,7 @@ export default function Schedules() {
       description: schedule.description ?? '',
       workflow_id: schedule.workflow_id,
       cron_expression: schedule.cron_expression,
+      agent_id: schedule.agent_id ?? '',
     });
     setDialogOpen(true);
   };
@@ -200,11 +218,15 @@ export default function Schedules() {
     }
     setSubmitting(true);
     try {
+      const submitData = {
+        ...form,
+        agent_id: form.agent_id || null,
+      };
       if (editingId) {
-        await scheduleApi.update(editingId, form);
+        await scheduleApi.update(editingId, submitData);
         showMsg('定时任务已更新');
       } else {
-        await scheduleApi.create(form);
+        await scheduleApi.create(submitData);
         showMsg('定时任务已创建');
       }
       closeDialog();
@@ -278,6 +300,7 @@ export default function Schedules() {
             <TableRow>
               <TableCell>任务名称</TableCell>
               <TableCell>关联流程</TableCell>
+              <TableCell>执行节点</TableCell>
               <TableCell>Cron 表达式</TableCell>
               <TableCell align="center">启用状态</TableCell>
               <TableCell>下次执行</TableCell>
@@ -289,7 +312,7 @@ export default function Schedules() {
           <TableBody>
             {schedules.length === 0 && !loading ? (
               <TableRow>
-                <TableCell colSpan={7} align="center" sx={{ py: 8 }}>
+                <TableCell colSpan={8} align="center" sx={{ py: 8 }}>
                   <EmptyIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
                   <Typography color="text.secondary">暂无定时任务</Typography>
                 </TableCell>
@@ -308,6 +331,11 @@ export default function Schedules() {
                     )}
                   </TableCell>
                   <TableCell>{schedule.workflow_name ?? '-'}</TableCell>
+                  <TableCell>
+                    {schedule.agent_name
+                      ? <Chip label={schedule.agent_name} size="small" color="info" variant="outlined" />
+                      : <Typography variant="body2" color="text.secondary">本机</Typography>}
+                  </TableCell>
                   <TableCell>
                     <Typography
                       variant="body2"
@@ -385,6 +413,27 @@ export default function Schedules() {
                 {workflows.map((w) => (
                   <MenuItem key={w.id} value={w.id}>
                     {w.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <FormControl fullWidth>
+              <InputLabel id="agent-select-label">执行节点</InputLabel>
+              <Select
+                labelId="agent-select-label"
+                label="执行节点"
+                value={form.agent_id}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, agent_id: e.target.value as string }))
+                }
+              >
+                <MenuItem value="">
+                  <em>本机执行</em>
+                </MenuItem>
+                {agents.filter(a => a.is_active).map((a) => (
+                  <MenuItem key={a.id} value={a.id}>
+                    {a.name} ({a.host}:{a.port})
                   </MenuItem>
                 ))}
               </Select>

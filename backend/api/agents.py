@@ -2,8 +2,12 @@
 from datetime import datetime, timedelta
 from typing import List, Optional
 from uuid import UUID
+import io
+import os
+import zipfile
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from config import settings
@@ -19,6 +23,15 @@ router = APIRouter(prefix="/api/agents", tags=["agents"])
 def _ensure_admin(user: User) -> None:
     if not user.is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无管理员权限")
+
+
+def _verify_agent_token(x_agent_token: Optional[str] = Header(None)) -> None:
+    """校验 Agent 注册/心跳请求中的 Token。"""
+    if settings.AGENT_TOKEN == "change-me":
+        # 未配置 Token 时跳过校验（开发模式）
+        return
+    if x_agent_token != settings.AGENT_TOKEN:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Agent Token 无效")
 
 
 def _is_online(last_heartbeat: Optional[datetime]) -> bool:
@@ -64,8 +77,9 @@ def list_agents(
 def register_agent(
     data: AgentRegister,
     db: Session = Depends(get_db),
+    _token: None = Depends(_verify_agent_token),
 ):
-    """Agent 注册或更新（由节点自身调用）。"""
+    """Agent 注册或更新（由节点自身调用，需携带 X-Agent-Token）。"""
     agent = db.query(Agent).filter(Agent.name == data.name).first()
     now = datetime.utcnow()
     if agent:
@@ -99,8 +113,9 @@ def register_agent(
 def heartbeat_agent(
     agent_id: UUID,
     db: Session = Depends(get_db),
+    _token: None = Depends(_verify_agent_token),
 ):
-    """Agent 心跳上报。"""
+    """Agent 心跳上报（需携带 X-Agent-Token）。"""
     agent = db.query(Agent).filter(Agent.id == agent_id).first()
     if not agent:
         raise HTTPException(status_code=404, detail="Agent 不存在")
@@ -153,3 +168,78 @@ def approve_agent(
     db.commit()
     db.refresh(agent)
     return _build_response(agent)
+
+
+@router.delete("/{agent_id}")
+def delete_agent(
+    agent_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """删除 Agent（管理员）。"""
+    _ensure_admin(current_user)
+    agent = db.query(Agent).filter(Agent.id == agent_id).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent 不存在")
+    db.delete(agent)
+    db.commit()
+    return {"message": "Agent 已删除"}
+
+
+@router.post("/{agent_id}/check")
+def check_agent_connectivity(
+    agent_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """主动探测 Agent 连通性。"""
+    agent = db.query(Agent).filter(Agent.id == agent_id).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent 不存在")
+
+    import httpx
+    try:
+        resp = httpx.get(f"http://{agent.host}:{agent.port}/status", timeout=5)
+        if resp.status_code == 200:
+            agent.last_heartbeat = datetime.utcnow()
+            if agent.is_active:
+                agent.status = AgentStatus.ONLINE.value
+            db.commit()
+            return {"reachable": True, "data": resp.json()}
+    except Exception as e:
+        if agent.is_active:
+            agent.status = AgentStatus.OFFLINE.value
+            db.commit()
+        return {"reachable": False, "error": str(e)}
+
+
+@router.get("/download/package")
+def download_agent_package():
+    """将 agent_client 目录打包为 zip 供下载。"""
+    agent_dir = os.path.join(os.path.dirname(__file__), "..", "..", "agent_client")
+    agent_dir = os.path.abspath(agent_dir)
+
+    if not os.path.isdir(agent_dir):
+        raise HTTPException(status_code=404, detail="agent_client 目录不存在")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for root, _dirs, files in os.walk(agent_dir):
+            # 跳过 __pycache__、.venv 等
+            rel_root = os.path.relpath(root, agent_dir)
+            if any(part.startswith((".", "__pycache__", ".venv", "venv")) for part in rel_root.split(os.sep)):
+                if rel_root != ".":
+                    continue
+            for fname in files:
+                if fname.endswith((".pyc",)):
+                    continue
+                full_path = os.path.join(root, fname)
+                arc_name = os.path.join("agent_client", os.path.relpath(full_path, agent_dir))
+                zf.write(full_path, arc_name)
+
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": "attachment; filename=agent_client.zip"},
+    )

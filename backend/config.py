@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "postgresql://postgres:postgres@localhost:5432/rpa_copilot"
 
-    # CORS
+    # CORS（支持通配符 * 以允许 LAN 访问）
     CORS_ORIGINS: list[str] = ["http://localhost:3510", "http://localhost:5173"]
 
     @field_validator("CORS_ORIGINS", mode="before")
@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     # Agent
     AGENT_TOKEN: str = "change-me"
     AGENT_HEARTBEAT_TIMEOUT: int = 60
+    BACKEND_EXTERNAL_URL: str = "http://localhost:3515"  # Agent 回调地址，LAN 部署时改为实际 IP
 
     # JWT
     JWT_SECRET: str = "rpa-copilot-secret-key-change-in-production"

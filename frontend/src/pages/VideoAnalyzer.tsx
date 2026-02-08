@@ -946,7 +946,8 @@ export default function VideoAnalyzer() {
           {/* 视频区域 */}
           <Box sx={{
             flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            bgcolor: '#111', position: 'relative', overflow: 'hidden',
+            bgcolor: theme.palette.mode === 'dark' ? '#111' : 'grey.100',
+            position: 'relative', overflow: 'hidden',
           }}>
             {videoSrc ? (
               <>
@@ -992,11 +993,11 @@ export default function VideoAnalyzer() {
               </>
             ) : (
               <Box sx={{ textAlign: 'center', py: 8 }}>
-                <VideoIcon sx={{ fontSize: 80, color: 'grey.600', mb: 2 }} />
-                <Typography variant="h5" color="grey.500" gutterBottom>
+                <VideoIcon sx={{ fontSize: 80, color: 'text.disabled', mb: 2 }} />
+                <Typography variant="h5" color="text.secondary" gutterBottom>
                   录屏解析
                 </Typography>
-                <Typography variant="body2" color="grey.600" sx={{ mb: 3, maxWidth: 480, mx: 'auto' }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 3, maxWidth: 480, mx: 'auto' }}>
                   方式一：直接录制屏幕操作，自动捕获鼠标和键盘事件生成 RPA 节点。
                   方式二：打开外部录制的视频文件，手动标注操作步骤。
                 </Typography>
@@ -1328,7 +1329,7 @@ export default function VideoAnalyzer() {
           sx={{
             position: 'fixed', bottom: 32, left: '50%', transform: 'translateX(-50%)',
             zIndex: 9999, display: 'flex', alignItems: 'center', gap: 2, px: 3, py: 1.5,
-            borderRadius: 3, bgcolor: alpha('#1a1a2e', 0.95), backdropFilter: 'blur(12px)',
+            borderRadius: 3, bgcolor: alpha(theme.palette.background.paper, 0.95), backdropFilter: 'blur(12px)',
             border: '1px solid', borderColor: 'error.main',
           }}
         >
@@ -1351,11 +1352,11 @@ export default function VideoAnalyzer() {
         <Box sx={{
           position: 'fixed', inset: 0, zIndex: 9998,
           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-          bgcolor: alpha('#000', 0.7), backdropFilter: 'blur(4px)',
+          bgcolor: alpha(theme.palette.background.default, 0.8), backdropFilter: 'blur(4px)',
         }}>
           <CircularProgress size={48} sx={{ mb: 2 }} />
-          <Typography variant="h6" color="white" fontWeight={700}>正在处理录制内容...</Typography>
-          <Typography variant="body2" color="grey.400">自动识别操作事件并生成工作流节点</Typography>
+          <Typography variant="h6" color="text.primary" fontWeight={700}>正在处理录制内容...</Typography>
+          <Typography variant="body2" color="text.secondary">自动识别操作事件并生成工作流节点</Typography>
         </Box>
       )}
 
