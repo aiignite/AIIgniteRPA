@@ -38,6 +38,7 @@ import {
   VideoFile as VideoAnalyzerIcon,
 } from '@mui/icons-material';
 import { ThemeModeContext, AuthContext } from '../App';
+import CommandPalette from './CommandPalette';
 
 const DEFAULT_DRAWER_WIDTH = 260;
 const MIN_DRAWER_WIDTH = 200;
@@ -59,6 +60,7 @@ const menuItems = [
 export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuAnchor, setUserMenuAnchor] = useState<null | HTMLElement>(null);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [compact, setCompact] = useState(() => localStorage.getItem('rpa-sidebar-compact') === 'true');
   const [drawerWidth, setDrawerWidth] = useState(() =>
     localStorage.getItem('rpa-sidebar-compact') === 'true' ? COMPACT_DRAWER_WIDTH : DEFAULT_DRAWER_WIDTH
@@ -85,6 +87,18 @@ export default function Layout() {
       window.removeEventListener('storage', checkCompact);
       window.removeEventListener('rpa-sidebar-compact-change', checkCompact);
     };
+  }, []);
+
+  // 全局快捷键 Ctrl+K / Cmd+K 打开命令面板
+  useEffect(() => {
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
   }, []);
 
   const effectiveWidth = compact ? COMPACT_DRAWER_WIDTH : drawerWidth;
@@ -366,6 +380,9 @@ export default function Layout() {
           <ListItemText>退出登录</ListItemText>
         </MenuItem>
       </Menu>
+
+      {/* 命令面板 Ctrl+K / Cmd+K */}
+      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
     </Box>
   );
 }
