@@ -5,14 +5,22 @@
 ## 功能特性
 
 ### 核心功能
-- **仪表盘** - 系统运行概览、执行趋势图、最近日志
-- **流程管理** - 可视化流程编排、节点拖拽、流程复制、JSON 导入导出
-- **运行实例** - 实时查看流程执行状态、进度、日志
-- **定时任务** - Cron 表达式配置、任务启停、运行历史
-- **执行日志** - 多级别日志查询、时间范围筛选
+- **仪表盘** - 系统运行概览、执行趋势图、在线节点统计、最近日志
+- **流程管理** - 可视化流程编排、节点拖拽、Undo/Redo、流程复制、JSON 导入导出
+- **运行实例** - 实时进度跟踪、状态筛选、批量删除、自动刷新、日志查看
+- **执行节点 (Agent)** - 远程 Agent 注册/审批、心跳监控、连通性检测、安装包下载
+- **定时任务** - Cron 表达式配置、指定执行节点、任务启停、运行历史
+- **执行日志** - 多级别日志查询、时间范围筛选、自动刷新、可展开详情
 - **元素库** - 屏幕截图、元素识别、元素管理、图像浏览器
-- **用户认证** - 登录/注册、JWT 令牌、权限管理
-- **主题切换** - 支持明暗主题切换
+- **录屏解析** - 录制操作视频、AI 解析为 RPA 工作流、亮暗主题适配
+- **用户认证** - 登录/注册、JWT 令牌、管理员权限
+- **系统设置** - 执行引擎参数、用户管理、明暗主题切换
+
+### 分布式执行
+- **Agent 客户端** - 独立部署到 Windows/macOS/Linux，自动注册到中控
+- **远程派发** - 工作流自动路由到指定 Agent 节点执行
+- **状态回调** - Agent 实时上报执行进度和结果
+- **超时清理** - 自动检测并清理卡死的实例
 
 ### RPA 引擎
 - **屏幕操作** - 截图、区域捕获、坐标定位
@@ -45,6 +53,7 @@
 | PostgreSQL | 14+ | 数据库 |
 | APScheduler | 3.10+ | 定时任务调度 |
 | WebSockets | 12.0+ | 实时通信 |
+| httpx | 0.25+ | Agent 通信 |
 
 ### RPA 引擎
 | 技术 | 版本 | 用途 |
@@ -113,9 +122,11 @@ npm run dev
 ├── backend/                      # FastAPI 后端
 │   ├── api/                      # API 路由
 │   │   ├── __init__.py
+│   │   ├── agents.py             # Agent 管理 API
 │   │   ├── dashboard.py          # 仪表盘 API
 │   │   ├── instances.py          # 运行实例 API
 │   │   ├── logs.py               # 日志 API
+│   │   ├── recorder.py           # 录屏 API
 │   │   ├── schedules.py          # 定时任务 API
 │   │   ├── screen.py             # 屏幕操作 API
 │   │   ├── users.py              # 用户认证 API
@@ -159,6 +170,7 @@ npm run dev
 │   │   │   ├── Layout.tsx              # 主布局
 │   │   │   └── WorkflowScreenshots.tsx  # 流程截图
 │   │   ├── pages/                # 页面组件
+│   │   │   ├── Agents.tsx              # 执行节点管理
 │   │   │   ├── Dashboard.tsx           # 仪表盘
 │   │   │   ├── Elements.tsx            # 元素库
 │   │   │   ├── Instances.tsx           # 运行实例
@@ -166,6 +178,7 @@ npm run dev
 │   │   │   ├── Login.tsx               # 登录页
 │   │   │   ├── Schedules.tsx           # 定时任务
 │   │   │   ├── Settings.tsx            # 系统设置
+│   │   │   ├── VideoAnalyzer.tsx       # 录屏解析
 │   │   │   ├── WorkflowEditor.tsx      # 流程编辑器
 │   │   │   └── Workflows.tsx           # 流程列表
 │   │   ├── App.tsx               # 应用入口
@@ -176,7 +189,16 @@ npm run dev
 │   ├── tsconfig.json
 │   └── vite.config.ts
 ├── docs/                         # 文档
+│   ├── rpa-agent-system.md              # Agent 远程执行系统文档
 │   └── rpa-workflow-nodes-reference.md  # 流程节点参考
+├── agent_client/                 # Agent 客户端安装包
+│   ├── main.py                   # FastAPI 服务入口
+│   ├── executor.py               # 工作流执行器
+│   ├── actions.py                # RPA 动作库
+│   ├── config.py                 # 配置管理
+│   ├── start.sh                  # macOS/Linux 启动脚本
+│   ├── start.bat                 # Windows 启动脚本
+│   └── requirements.txt          # Python 依赖
 ├── .github/                      # GitHub 配置
 │   └── copilot-instructions.md
 ├── .gitignore
@@ -214,6 +236,16 @@ npm run dev
 | **屏幕** | `POST /api/screen/capture` | 全屏截图 |
 | | `POST /api/screen/region` | 区域截图 |
 | | `POST /api/screen/find` | 元素识别 |
+| **节点** | `POST /api/agents/register` | Agent 注册 |
+| | `GET /api/agents/` | 节点列表 |
+| | `POST /api/agents/{id}/heartbeat` | 心跳上报 |
+| | `POST /api/agents/{id}/approve` | 审批节点 |
+| | `DELETE /api/agents/{id}` | 删除节点 |
+| | `POST /api/agents/{id}/check` | 连通性检测 |
+| | `GET /api/agents/download/package` | 下载安装包 |
+| **批量** | `POST /api/instances/batch-delete` | 批量删除实例 |
+| **回调** | `POST /api/instances/{id}/agent-callback` | Agent 回调 |
+| **录屏** | `POST /api/recorder/analyze` | AI 解析录屏 |
 | **系统** | `GET /api/health` | 健康检查 |
 | | `GET /api/actions` | 可用动作列表 |
 
