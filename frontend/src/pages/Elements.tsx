@@ -132,14 +132,14 @@ export default function Elements() {
                     height="140"
                     image={'/api/uploads/' + el.image_path}
                     alt={el.name}
-                    sx={{ objectFit: 'contain', bgcolor: 'grey.100', cursor: 'pointer' }}
+                    sx={{ objectFit: 'contain', bgcolor: 'action.hover', cursor: 'pointer' }}
                     onClick={() => setPreviewImage(el.image_path)}
                   />
                 ) : (
                   <Box
                     sx={{
                       height: 140, display: 'flex', alignItems: 'center',
-                      justifyContent: 'center', bgcolor: 'grey.100',
+                      justifyContent: 'center', bgcolor: 'action.hover',
                     }}
                   >
                     <ImageIcon sx={{ fontSize: 48, color: 'text.disabled' }} />
