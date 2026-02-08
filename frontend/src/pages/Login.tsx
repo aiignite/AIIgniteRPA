@@ -117,20 +117,58 @@ export default function Login() {
         <CardContent sx={{ p: 4 }}>
           {/* Logo 区域 */}
           <Box sx={{ textAlign: 'center', mb: 3 }}>
-            <Avatar
-              sx={{
-                bgcolor: 'primary.main',
-                width: 56,
-                height: 56,
-                mx: 'auto',
-                mb: 1.5,
-                borderRadius: 3,
-              }}
-            >
-              <RobotIcon sx={{ fontSize: 32 }} />
-            </Avatar>
+            <Box sx={{ width: 56, height: 56, mx: 'auto', mb: 1.5 }}>
+              <svg width="100%" height="100%" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="login-rpa-bg-grad" x1="100" y1="0" x2="100" y2="200" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#6366f1"/>
+                    <stop offset="100%" stopColor="#4f46e5"/>
+                  </linearGradient>
+                  
+                  <mask id="login-rpa-fire-mask">
+                    <path d="M100 142 C 78 142, 70 115, 88 92 C 98 80, 115 65, 105 40 C 128 65, 138 100, 122 128 C 115 140, 110 142, 100 142Z" fill="white" />
+                    <path d="M101 142 C 94 130, 92 115, 96 100 C 100 85, 108 75, 106 40 H 102 C 104 75, 96 85, 92 100 C 88 115, 90 130, 97 142 Z" fill="black" />
+                  </mask>
+                </defs>
+                
+                {/* 圆角矩形背景 */}
+                <rect width="200" height="200" rx="40" fill="url(#login-rpa-bg-grad)"/>
+                
+                {/* 火焰装饰 */}
+                <path d="M100 148 C 65 148, 55 115, 80 85 C 95 65, 125 55, 105 25 C 135 55, 150 95, 130 125 C 120 142, 115 148, 100 148Z" fill="white" opacity="0.15" />
+                <path d="M100 142 C 78 142, 70 115, 88 92 C 98 80, 115 65, 105 40 C 128 65, 138 100, 122 128 C 115 140, 110 142, 100 142Z" fill="white" mask="url(#login-rpa-fire-mask)" />
+                <circle cx="100.5" cy="138" r="3" fill="white" />
+                
+                {/* RPA 图标 */}
+                <g transform="translate(100, 168) scale(1.2)">
+                  {/* 左侧：机器人 */}
+                  <g transform="translate(-24, 0)">
+                    <path d="M -2.5 -6.5 C -2.5 -8.5, 2.5 -8.5, 2.5 -6.5" stroke="#FFEDD5" strokeWidth="1.2" fill="none"/>
+                    <rect x="-6" y="-6.5" width="12" height="9.5" rx="2" stroke="#FFEDD5" strokeWidth="1.2" fill="none"/>
+                    <rect x="-8" y="-4" width="2" height="4.5" rx="1" fill="#FFEDD5"/>
+                    <rect x="6" y="-4" width="2" height="4.5" rx="1" fill="#FFEDD5"/>
+                    <circle cx="-2.2" cy="-3" r="1" fill="#FFEDD5"/>
+                    <circle cx="2.2" cy="-3" r="1" fill="#FFEDD5"/>
+                    <rect x="-2.5" y="-0.2" width="5" height="1.2" rx="0.5" fill="#FFEDD5"/>
+                  </g>
+                  
+                  {/* 中间：箭头椭圆 */}
+                  <g transform="translate(0, -1)">
+                    <ellipse cx="0" cy="0" rx="8" ry="4.5" stroke="#FFEDD5" strokeWidth="1.0" fill="none"/>
+                    <path d="M -4.5 0 L 2.5 0 L 0.5 -1.5 M 2.5 0 L 0.5 1.5" stroke="#FFEDD5" strokeWidth="0.8" strokeLinecap="round" strokeLinejoin="round"/>
+                  </g>
+                  
+                  {/* 右侧：显示器 */}
+                  <g transform="translate(24, -1)">
+                    <rect x="-7" y="-5.5" width="14" height="7.5" rx="1" stroke="#FFEDD5" strokeWidth="1.2" fill="none"/>
+                    <path d="M -3 5 H 3 M 0 2 V 5" stroke="#FFEDD5" strokeWidth="1.2"/>
+                    <rect x="-5" y="-3.5" width="3" height="1" fill="#FFEDD5" opacity="0.5"/>
+                  </g>
+                </g>
+              </svg>
+            </Box>
             <Typography variant="h5" fontWeight={700}>
-              RPA Copilot
+              AI Ignite RPA
             </Typography>
             <Typography variant="body2" color="text.secondary">
               智能流程自动化平台
