@@ -181,10 +181,30 @@ export default function Agents() {
                     ))}
                   </TableCell>
                   <TableCell>
-                    <Chip size="small" color={statusCfg.color} label={statusCfg.label} />
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      {agent.status === 'online' && (
+                        <Box
+                          sx={{
+                            width: 8, height: 8, borderRadius: '50%',
+                            bgcolor: 'success.main',
+                            animation: 'pulse 2s infinite',
+                            '@keyframes pulse': {
+                              '0%': { boxShadow: '0 0 0 0 rgba(76,175,80,0.4)' },
+                              '70%': { boxShadow: '0 0 0 6px rgba(76,175,80,0)' },
+                              '100%': { boxShadow: '0 0 0 0 rgba(76,175,80,0)' },
+                            },
+                          }}
+                        />
+                      )}
+                      <Chip size="small" color={statusCfg.color} label={statusCfg.label} />
+                    </Box>
                   </TableCell>
                   <TableCell>
-                    {agent.last_heartbeat ? dayjs(agent.last_heartbeat).format('YYYY-MM-DD HH:mm:ss') : '—'}
+                    {agent.last_heartbeat ? (
+                      <Tooltip title={dayjs(agent.last_heartbeat).format('YYYY-MM-DD HH:mm:ss')} placement="top">
+                        <span>{dayjs(agent.last_heartbeat).fromNow()}</span>
+                      </Tooltip>
+                    ) : '—'}
                   </TableCell>
                   <TableCell>
                     <Chip

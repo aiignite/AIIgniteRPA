@@ -38,6 +38,8 @@ import {
   FileDownload as ExportIcon,
   FileUpload as ImportIcon,
   VideoFile as VideoIcon,
+  Archive as ArchiveIcon,
+  Unarchive as UnarchiveIcon,
 } from '@mui/icons-material';
 import { workflowApi, instanceApi, agentApi, Agent } from '../api';
 import { useTheme, alpha } from '@mui/material/styles';
@@ -186,6 +188,20 @@ export default function Workflows() {
     } catch (err) {
       console.error(err);
       setSnackbar({ open: true, message: '复制流程失败', severity: 'error' });
+    }
+    setAnchorEl(null);
+  };
+
+  const handleStatusChange = async (newStatus: string) => {
+    if (!selectedId) return;
+    const labels: Record<string, string> = { active: '已激活', draft: '已设为草稿', archived: '已归档' };
+    try {
+      await workflowApi.update(selectedId, { status: newStatus });
+      setSnackbar({ open: true, message: labels[newStatus] || '状态已更新', severity: 'success' });
+      loadWorkflows();
+    } catch (err) {
+      console.error(err);
+      setSnackbar({ open: true, message: '状态更新失败', severity: 'error' });
     }
     setAnchorEl(null);
   };
@@ -511,6 +527,20 @@ export default function Workflows() {
         <MenuItem onClick={() => { if (selectedId) handleExport(selectedId); }}>
           <ExportIcon fontSize="small" sx={{ mr: 1 }} /> 导出
         </MenuItem>
+        {(() => {
+          const wf = workflows.find((w) => w.id === selectedId);
+          if (!wf) return null;
+          if (wf.status !== 'active') return (
+            <MenuItem onClick={() => handleStatusChange('active')}>
+              <UnarchiveIcon fontSize="small" sx={{ mr: 1 }} /> 设为活跃
+            </MenuItem>
+          );
+          return (
+            <MenuItem onClick={() => handleStatusChange('archived')}>
+              <ArchiveIcon fontSize="small" sx={{ mr: 1 }} /> 归档
+            </MenuItem>
+          );
+        })()}
         <MenuItem onClick={() => { setAnchorEl(null); setDeleteDialog(true); }} sx={{ color: 'error.main' }}>
           <DeleteIcon fontSize="small" sx={{ mr: 1 }} /> 删除
         </MenuItem>
