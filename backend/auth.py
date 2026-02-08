@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.user import User
+from config import settings
 
 # JWT 配置
-SECRET_KEY = "rpa-copilot-secret-key-change-in-production"
+SECRET_KEY = settings.JWT_SECRET  # 从配置中读取，生产环境通过 .env 设置
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_HOURS = 72  # 3天
 

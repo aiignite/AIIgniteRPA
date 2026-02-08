@@ -228,11 +228,15 @@ def import_workflow(file_data: dict, db: Session = Depends(get_db)):
     if existing:
         name = f"{name} (导入)"
 
+    # 兼容 nodes/edges 和 nodes_data/edges_data 两种格式
+    nodes = wf_data.get("nodes_data") or wf_data.get("nodes", [])
+    edges = wf_data.get("edges_data") or wf_data.get("edges", [])
+
     workflow = Workflow(
         name=name,
         description=wf_data.get("description", ""),
-        nodes_data=wf_data.get("nodes_data", []),
-        edges_data=wf_data.get("edges_data", []),
+        nodes_data=nodes,
+        edges_data=edges,
         viewport=wf_data.get("viewport", {}),
         tags=wf_data.get("tags", []),
         status="draft",

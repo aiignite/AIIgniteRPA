@@ -3,6 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from uuid import UUID
+from datetime import datetime
+from croniter import croniter
 
 from database import get_db
 from models.schedule import Schedule
@@ -22,7 +24,7 @@ def list_schedules(
     current_user: Optional[User] = Depends(get_optional_user)
 ):
     """List all schedules."""
-    query = db.query(Schedule).join(Workflow)
+    query = db.query(Schedule).join(Workflow).options(joinedload(Schedule.workflow))
     
     # 权限过滤: admin 看所有，普通用户只看自己的
     if current_user and not current_user.is_admin:
@@ -37,7 +39,8 @@ def list_schedules(
     
     result = []
     for sch in schedules:
-        workflow = db.query(Workflow).filter(Workflow.id == sch.workflow_id).first()
+        # 已通过 join 加载了 Workflow，直接通过关系访问避免 N+1 查询
+        wf = sch.workflow if hasattr(sch, 'workflow') else None
         result.append(ScheduleResponse(
             id=sch.id,
             workflow_id=sch.workflow_id,
@@ -49,7 +52,7 @@ def list_schedules(
             run_count=sch.run_count,
             created_at=sch.created_at,
             updated_at=sch.updated_at,
-            workflow_name=workflow.name if workflow else "",
+            workflow_name=wf.name if wf else "",
         ))
     return result
 
@@ -91,6 +94,12 @@ def create_schedule(data: ScheduleCreate, db: Session = Depends(get_db), current
         is_active=data.is_active,
         user_id=current_user.id if current_user else None,
     )
+    # 计算下次运行时间
+    try:
+        cron = croniter(data.cron_expression, datetime.utcnow())
+        schedule.next_run = cron.get_next(datetime)
+    except Exception:
+        pass
     db.add(schedule)
     db.commit()
     db.refresh(schedule)

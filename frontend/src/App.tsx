@@ -3,6 +3,7 @@ import { createBrowserRouter, RouterProvider, Navigate, Outlet, useLocation } fr
 import { ThemeProvider, CssBaseline, CircularProgress, Box } from '@mui/material';
 import { lightTheme, darkTheme } from './theme';
 import Layout from './components/Layout';
+import ErrorBoundary from './components/ErrorBoundary';
 
 // Theme mode context
 type ThemeMode = 'light' | 'dark';
@@ -44,7 +45,9 @@ const Instances = lazy(() => import('./pages/Instances'));
 const Schedules = lazy(() => import('./pages/Schedules'));
 const Logs = lazy(() => import('./pages/Logs'));
 const Elements = lazy(() => import('./pages/Elements'));
+const VideoAnalyzer = lazy(() => import('./pages/VideoAnalyzer'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Agents = lazy(() => import('./pages/Agents'));
 
 const PageLoader = () => (
   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
@@ -77,9 +80,11 @@ const router = createBrowserRouter(
         { path: 'workflows/:id/edit', element: <WorkflowEditor /> },
         { path: 'workflows/new', element: <WorkflowEditor /> },
         { path: 'instances', element: <Instances /> },
+        { path: 'agents', element: <Agents /> },
         { path: 'schedules', element: <Schedules /> },
         { path: 'logs', element: <Logs /> },
         { path: 'elements', element: <Elements /> },
+        { path: 'video-analyzer', element: <VideoAnalyzer /> },
         { path: 'settings', element: <Settings /> },
       ],
     },
@@ -124,16 +129,18 @@ function App() {
   const theme = useMemo(() => (mode === 'dark' ? darkTheme : lightTheme), [mode]);
 
   return (
-    <AuthContext.Provider value={{ user, setUser, logout }}>
-      <ThemeModeContext.Provider value={{ mode, toggleTheme }}>
-        <ThemeProvider theme={theme}>
-          <CssBaseline />
-          <Suspense fallback={<PageLoader />}>
-            <RouterProvider router={router} future={{ v7_startTransition: true }} />
-          </Suspense>
-        </ThemeProvider>
-      </ThemeModeContext.Provider>
-    </AuthContext.Provider>
+    <ErrorBoundary>
+      <AuthContext.Provider value={{ user, setUser, logout }}>
+        <ThemeModeContext.Provider value={{ mode, toggleTheme }}>
+          <ThemeProvider theme={theme}>
+            <CssBaseline />
+            <Suspense fallback={<PageLoader />}>
+              <RouterProvider router={router} future={{ v7_startTransition: true }} />
+            </Suspense>
+          </ThemeProvider>
+        </ThemeModeContext.Provider>
+      </AuthContext.Provider>
+    </ErrorBoundary>
   );
 }
 

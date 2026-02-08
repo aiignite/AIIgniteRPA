@@ -267,7 +267,7 @@ export default function CaptureOverlay({ open, screenshotDataUrl, onCapture, onC
         <DialogTitle sx={{ fontWeight: 600 }}>保存截图元素</DialogTitle>
         <DialogContent>
           {croppedPreview && (
-            <Box sx={{ mb: 2, textAlign: 'center', bgcolor: '#f5f5f5', borderRadius: 2, p: 1 }}>
+            <Box sx={{ mb: 2, textAlign: 'center', bgcolor: 'action.hover', borderRadius: 2, p: 1 }}>
               <img
                 src={croppedPreview}
                 alt="裁剪预览"

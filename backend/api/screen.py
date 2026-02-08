@@ -19,8 +19,17 @@ from schemas.element import (
 )
 from engine.image_recognition import image_recognition
 from config import settings
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/screen", tags=["screen"])
+
+
+class ElementPartialUpdate(BaseModel):
+    """UI 元素局部更新模型"""
+    name: Optional[str] = None
+    element_type: Optional[str] = None
+    description: Optional[str] = None
+    match_threshold: Optional[float] = None
 
 
 @router.post("/capture")
@@ -149,7 +158,7 @@ def list_elements(
             try:
                 with open(el.template_path, "rb") as f:
                     thumbnail = base64.b64encode(f.read()).decode()
-            except:
+            except (IOError, OSError):
                 thumbnail = None
         item = {
             "id": str(el.id),
@@ -194,7 +203,7 @@ def delete_element(element_id: UUID, db: Session = Depends(get_db)):
         if path and os.path.exists(path):
             try:
                 os.remove(path)
-            except:
+            except OSError:
                 pass
     
     db.delete(element)
@@ -203,20 +212,15 @@ def delete_element(element_id: UUID, db: Session = Depends(get_db)):
 
 
 @router.put("/elements/{element_id}")
-def update_element(element_id: UUID, data: dict, db: Session = Depends(get_db)):
+def update_element(element_id: UUID, data: ElementPartialUpdate, db: Session = Depends(get_db)):
     """Update a UI element (name, element_type)."""
     element = db.query(UIElement).filter(UIElement.id == element_id).first()
     if not element:
         raise HTTPException(status_code=404, detail="Element not found")
     
-    if "name" in data:
-        element.name = data["name"]
-    if "element_type" in data:
-        element.element_type = data["element_type"]
-    if "description" in data:
-        element.description = data["description"]
-    if "match_threshold" in data:
-        element.match_threshold = data["match_threshold"]
+    update_fields = data.model_dump(exclude_unset=True)
+    for key, value in update_fields.items():
+        setattr(element, key, value)
     
     db.commit()
     db.refresh(element)
@@ -227,7 +231,7 @@ def update_element(element_id: UUID, data: dict, db: Session = Depends(get_db)):
         try:
             with open(element.template_path, "rb") as f:
                 thumbnail = base64.b64encode(f.read()).decode()
-        except:
+        except (IOError, OSError):
             thumbnail = None
     return {
         "id": str(element.id),

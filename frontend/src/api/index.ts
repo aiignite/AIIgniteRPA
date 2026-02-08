@@ -1,5 +1,20 @@
 import axios from 'axios';
 
+export interface Agent {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  description: string;
+  tags: string[];
+  status: string;
+  last_heartbeat: string | null;
+  is_active: boolean;
+  is_online: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 const api = axios.create({
   baseURL: '/api',
   timeout: 30000,
@@ -69,7 +84,7 @@ export const instanceApi = {
   list: (params?: { workflow_id?: string; status?: string }) =>
     api.get('/instances/', { params }),
   get: (id: string) => api.get(`/instances/${id}`),
-  create: (data: { workflow_id: string; triggered_by?: string; variables?: any }) =>
+  create: (data: { workflow_id: string; triggered_by?: string; variables?: any; agent_id?: string | null }) =>
     api.post('/instances/', data),
   stop: (id: string) => api.post(`/instances/${id}/stop`),
   delete: (id: string) => api.delete(`/instances/${id}`),
@@ -140,6 +155,169 @@ export const dashboardApi = {
 // Actions API
 export const actionsApi = {
   list: () => api.get('/actions'),
+};
+
+// Agent APIs
+export const agentApi = {
+  list: () => api.get<Agent[]>('/agents/'),
+  update: (id: string, data: Partial<Pick<Agent, 'name' | 'host' | 'port' | 'description' | 'tags' | 'is_active'>>) =>
+    api.put(`/agents/${id}`, data),
+  approve: (id: string) => api.post(`/agents/${id}/approve`),
+};
+
+// System APIs
+export interface InstalledApp {
+  name: string;
+  path: string;
+}
+export const systemApi = {
+  listApplications: () =>
+    api.get<{ platform: string; applications: InstalledApp[] }>('/system/applications'),
+};
+
+// Admin APIs
+export interface AdminUser {
+  id: string;
+  username: string;
+  email: string;
+  display_name: string;
+  avatar_url: string;
+  is_active: boolean;
+  is_admin: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface UserListResponse {
+  items: AdminUser[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export const adminApi = {
+  listUsers: (params?: { page?: number; page_size?: number; search?: string; is_active?: boolean }) =>
+    api.get<UserListResponse>('/admin/users', { params }),
+  createUser: (data: { username: string; email: string; password: string; display_name?: string; is_active?: boolean; is_admin?: boolean }) =>
+    api.post<AdminUser>('/admin/users', data),
+  updateUser: (id: string, data: { display_name?: string; email?: string; is_active?: boolean; is_admin?: boolean }) =>
+    api.put<AdminUser>(`/admin/users/${id}`, data),
+  deleteUser: (id: string) =>
+    api.delete(`/admin/users/${id}`),
+  resetPassword: (id: string, data: { new_password: string }) =>
+    api.post(`/admin/users/${id}/reset-password`, data),
+  toggleActive: (id: string) =>
+    api.post<AdminUser>(`/admin/users/${id}/toggle-active`),
+};
+
+// AI Chat APIs
+export interface AIModelConfig {
+  id: string;
+  name: string;
+  provider: 'anthropic' | 'openai' | 'ollama' | 'custom';
+  api_key: string;
+  base_url: string;
+  model_id: string;
+  is_default: boolean;
+  created_at: string;
+}
+
+export interface AIAssistantConfig {
+  id: string;
+  name: string;
+  description: string;
+  model_id: string;
+  system_prompt: string;
+  temperature: number;
+  max_tokens: number;
+  is_default: boolean;
+  created_at: string;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  timestamp: string;
+}
+
+export interface CanvasUpdate {
+  action: 'replace' | 'merge' | 'add_nodes';
+  data: {
+    nodes: unknown[];
+    edges: unknown[];
+  };
+}
+
+export interface ChatResponse {
+  message: ChatMessage;
+  canvas_update: CanvasUpdate | null;
+}
+
+export interface ChatSession {
+  id: string;
+  assistant_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export const aiApi = {
+  // 模型管理
+  listModels: () => api.get<AIModelConfig[]>('/ai/models'),
+  createModel: (data: Partial<AIModelConfig>) => api.post<AIModelConfig>('/ai/models', data),
+  updateModel: (id: string, data: Partial<AIModelConfig>) => api.put<AIModelConfig>(`/ai/models/${id}`, data),
+  deleteModel: (id: string) => api.delete(`/ai/models/${id}`),
+
+  // 助手管理
+  listAssistants: () => api.get<AIAssistantConfig[]>('/ai/assistants'),
+  createAssistant: (data: Partial<AIAssistantConfig>) => api.post<AIAssistantConfig>('/ai/assistants', data),
+  updateAssistant: (id: string, data: Partial<AIAssistantConfig>) => api.put<AIAssistantConfig>(`/ai/assistants/${id}`, data),
+  deleteAssistant: (id: string) => api.delete(`/ai/assistants/${id}`),
+
+  // 聊天
+  chat: (data: { assistant_id: string; messages: ChatMessage[]; canvas_data?: Record<string, unknown> }) =>
+    api.post<ChatResponse>('/ai/chat', data),
+
+  // 流式聊天
+  chatStream: (data: { assistant_id: string; messages: ChatMessage[]; canvas_data?: Record<string, unknown> }) => {
+    const token = localStorage.getItem('rpa-token');
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    return fetch('/api/ai/chat/stream', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(data),
+    });
+  },
+
+  // 会话管理
+  listSessions: (assistantId?: string) =>
+    api.get<ChatSession[]>('/ai/sessions', { params: assistantId ? { assistant_id: assistantId } : {} }),
+  createSession: (data: { assistant_id: string; title?: string }) =>
+    api.post<ChatSession>('/ai/sessions', data),
+  deleteSession: (id: string) => api.delete(`/ai/sessions/${id}`),
+  getSessionMessages: (sessionId: string) =>
+    api.get<Array<{ id: string; role: string; content: string; created_at: string }>>(`/ai/sessions/${sessionId}/messages`),
+  saveMessage: (sessionId: string, data: { role: string; content: string }) =>
+    api.post(`/ai/sessions/${sessionId}/messages`, data),
+};
+
+// Recorder APIs
+export const recorderApi = {
+  /** 检查录制功能是否可用 */
+  status: () => api.get<{
+    available: boolean;
+    error?: string;
+    platform: string;
+    permissions_ok?: boolean;
+    window_info_ok?: boolean;
+  }>('/recorder/status'),
+  /** 获取事件监听 WebSocket 地址 */
+  getWsUrl: () => {
+    const loc = window.location;
+    const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${loc.host}/api/recorder/ws`;
+  },
 };
 
 export default api;

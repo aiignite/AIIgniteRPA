@@ -24,6 +24,7 @@ import {
   ListItem,
   ListItemIcon,
   ListItemText,
+  TablePagination,
 } from '@mui/material';
 import {
   Refresh as RefreshIcon,
@@ -47,6 +48,7 @@ import dayjs from 'dayjs';
 interface Instance {
   id: string;
   workflow_name: string;
+  agent_name?: string;
   status: 'running' | 'completed' | 'failed' | 'pending' | 'cancelled';
   progress: number;
   triggered_by: 'manual' | 'schedule' | 'api';
@@ -106,6 +108,8 @@ export default function Instances() {
   /* ---- 状态 ---- */
   const [instances, setInstances] = useState<Instance[]>([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
 
   // 日志对话框
   const [logDialogOpen, setLogDialogOpen] = useState(false);
@@ -228,6 +232,7 @@ export default function Instances() {
           <TableHead>
             <TableRow>
               <TableCell>流程名称</TableCell>
+              <TableCell>执行节点</TableCell>
               <TableCell>状态</TableCell>
               <TableCell sx={{ minWidth: 180 }}>进度</TableCell>
               <TableCell>触发方式</TableCell>
@@ -238,7 +243,7 @@ export default function Instances() {
           <TableBody>
             {!loading && instances.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6}>
+                <TableCell colSpan={7}>
                   <Box
                     sx={{
                       display: 'flex',
@@ -254,7 +259,7 @@ export default function Instances() {
               </TableRow>
             )}
 
-            {instances.map((inst) => {
+            {instances.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage).map((inst) => {
               const statusCfg = STATUS_MAP[inst.status] ?? {
                 color: 'default' as ChipColor,
                 label: inst.status,
@@ -266,6 +271,13 @@ export default function Instances() {
                   <TableCell>
                     <Typography variant="body2" fontWeight={600}>
                       {inst.workflow_name}
+                    </Typography>
+                  </TableCell>
+
+                  {/* 执行节点 */}
+                  <TableCell>
+                    <Typography variant="body2" color="text.secondary">
+                      {inst.agent_name || '默认节点'}
                     </Typography>
                   </TableCell>
 
@@ -343,6 +355,19 @@ export default function Instances() {
             })}
           </TableBody>
         </Table>
+        {instances.length > 0 && (
+          <TablePagination
+            component="div"
+            count={instances.length}
+            page={page}
+            onPageChange={(_, p) => setPage(p)}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={(e) => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
+            rowsPerPageOptions={[10, 25, 50]}
+            labelRowsPerPage="每页行数"
+            labelDisplayedRows={({ from, to, count }) => `${from}–${to} / 共 ${count}`}
+          />
+        )}
       </TableContainer>
 
       {/* ---- 日志对话框 ---- */}

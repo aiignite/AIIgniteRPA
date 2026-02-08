@@ -235,7 +235,7 @@ export default function WorkflowScreenshots({
                     height={160}
                     image={`/api/screen/image/${item.thumbnail_path || item.image_path}`}
                     alt={item.name}
-                    sx={{ objectFit: 'cover', bgcolor: '#f1f5f9' }}
+                    sx={{ objectFit: 'cover', bgcolor: 'action.hover' }}
                     onError={(e: any) => {
                       e.target.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjE2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjE2MCIgZmlsbD0iI2YxZjVmOSIvPjx0ZXh0IHg9IjEwMCIgeT0iODAiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxNCIgZmlsbD0iIzk0YTNiOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+5Zu+54mH5Yqg6L295aSx6LSlPC90ZXh0Pjwvc3ZnPg==';
                     }}

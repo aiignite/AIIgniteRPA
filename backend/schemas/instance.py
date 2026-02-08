@@ -9,6 +9,7 @@ class InstanceCreate(BaseModel):
     workflow_id: UUID
     triggered_by: str = "manual"
     variables: dict = {}
+    agent_id: Optional[UUID] = None
 
 
 class InstanceUpdate(BaseModel):
@@ -33,6 +34,8 @@ class InstanceResponse(BaseModel):
     created_at: datetime
     triggered_by: str
     workflow_name: str = ""
+    agent_id: Optional[UUID] = None
+    agent_name: str = ""
 
     class Config:
         from_attributes = True
@@ -48,6 +51,8 @@ class InstanceListResponse(BaseModel):
     finished_at: Optional[datetime]
     created_at: datetime
     triggered_by: str
+    agent_id: Optional[UUID] = None
+    agent_name: str = ""
 
     class Config:
         from_attributes = True

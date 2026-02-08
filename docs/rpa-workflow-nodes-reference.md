@@ -181,6 +181,37 @@
 - **参数**:
   - `app_path` (string): 应用路径，如 "/Applications/Safari.app"
 
+### 19. relativeClick - 窗口相对点击
+- **描述**: 以目标窗口为基准，在相对位置处执行点击。不依赖绝对屏幕坐标，窗口移动/缩放后仍可定位。
+- **参数**:
+  - `window_title` (string): 目标窗口标题关键词（模糊匹配）
+  - `rel_x` (number, 0~1): 相对 X 坐标（0=左边缘，1=右边缘，0.5=中间）
+  - `rel_y` (number, 0~1): 相对 Y 坐标（0=上边缘，1=下边缘，0.5=中间）
+  - `offset_x` (number, 默认0): 像素偏移 X
+  - `offset_y` (number, 默认0): 像素偏移 Y
+- **示例**:
+```json
+{ "id": "relativeClick-1", "type": "relativeClick", "position": { "x": 300, "y": 200 }, "data": { "label": "点击窗口中间", "nodeType": "relativeClick", "params": { "window_title": "Chrome", "rel_x": 0.5, "rel_y": 0.5 } } }
+```
+
+### 20. relativeDoubleClick - 窗口相对双击
+- **描述**: 以目标窗口为基准，在相对位置处执行双击
+- **参数**: 同 relativeClick
+
+### 21. relativeRightClick - 窗口相对右击
+- **描述**: 以目标窗口为基准，在相对位置处执行右键点击
+- **参数**: 同 relativeClick
+
+### 22. relativeInput - 窗口相对输入
+- **描述**: 以目标窗口为基准，点击相对位置后输入文本
+- **参数**:
+  - 同 relativeClick，额外:
+  - `text` (string): 要输入的文本
+- **示例**:
+```json
+{ "id": "relativeInput-1", "type": "relativeInput", "position": { "x": 300, "y": 300 }, "data": { "label": "搜索框输入", "nodeType": "relativeInput", "params": { "window_title": "Chrome", "rel_x": 0.5, "rel_y": 0.08, "text": "hello" } } }
+```
+
 ---
 
 ## 通用超时与错误处理参数

@@ -240,7 +240,7 @@ export default function Schedules() {
   /* ---- render --------------------------------------------------- */
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box>
       {/* 顶部 loading */}
       {loading && <LinearProgress sx={{ mb: 2 }} />}
 

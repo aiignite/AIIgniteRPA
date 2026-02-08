@@ -1,9 +1,10 @@
 """Dashboard API routes."""
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, cast, Date
 from datetime import datetime, timedelta
 from typing import Optional
+from collections import defaultdict
 
 from database import get_db
 from models.workflow import Workflow
@@ -87,36 +88,38 @@ def get_dashboard_stats(
         ExecutionLog.timestamp >= today_start
     ).count()
 
-    # Recent activity - last 7 days instance count per day
+    # Recent activity - last 7 days instance count per day (单次聚合查询替代 21 次查询)
+    daily_query = _user_filter_instance(
+        db.query(
+            cast(WorkflowInstance.created_at, Date).label("day"),
+            WorkflowInstance.status,
+            func.count().label("cnt"),
+        ).filter(
+            WorkflowInstance.created_at >= week_start,
+        ),
+        current_user,
+    ).group_by("day", WorkflowInstance.status)
+
+    # 按日期组织数据
+    day_data: dict[str, dict[str, int]] = defaultdict(lambda: {"total": 0, "success": 0, "failed": 0})
+    for row in daily_query.all():
+        key = row.day.strftime("%m-%d")
+        day_data[key]["total"] += row.cnt
+        if row.status == "completed":
+            day_data[key]["success"] += row.cnt
+        elif row.status == "failed":
+            day_data[key]["failed"] += row.cnt
+
     daily_stats = []
     for i in range(7):
         day_start = today_start - timedelta(days=6 - i)
-        day_end = day_start + timedelta(days=1)
-        day_count = _user_filter_instance(
-            db.query(WorkflowInstance).filter(
-                WorkflowInstance.created_at >= day_start,
-                WorkflowInstance.created_at < day_end
-            ), current_user
-        ).count()
-        day_success = _user_filter_instance(
-            db.query(WorkflowInstance).filter(
-                WorkflowInstance.created_at >= day_start,
-                WorkflowInstance.created_at < day_end,
-                WorkflowInstance.status == "completed"
-            ), current_user
-        ).count()
-        day_fail = _user_filter_instance(
-            db.query(WorkflowInstance).filter(
-                WorkflowInstance.created_at >= day_start,
-                WorkflowInstance.created_at < day_end,
-                WorkflowInstance.status == "failed"
-            ), current_user
-        ).count()
+        key = day_start.strftime("%m-%d")
+        entry = day_data.get(key, {"total": 0, "success": 0, "failed": 0})
         daily_stats.append({
-            "date": day_start.strftime("%m-%d"),
-            "total": day_count,
-            "success": day_success,
-            "failed": day_fail,
+            "date": key,
+            "total": entry["total"],
+            "success": entry["success"],
+            "failed": entry["failed"],
         })
 
     return {

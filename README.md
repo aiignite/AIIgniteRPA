@@ -103,9 +103,9 @@ npm run dev
 
 ### 访问
 
-- 前端界面: http://localhost:3000
-- API 文档: http://localhost:8000/api/docs
-- 健康检查: http://localhost:8000/api/health
+- 前端界面: http://localhost:3510
+- API 文档: http://localhost:3515/api/docs
+- 健康检查: http://localhost:3515/api/health
 
 ## 项目结构
 

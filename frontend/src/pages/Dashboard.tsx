@@ -19,7 +19,9 @@ import {
   Button,
   IconButton,
   Tooltip,
+  Alert,
 } from '@mui/material';
+import { useTheme, alpha } from '@mui/material/styles';
 import {
   AccountTree as WorkflowIcon,
   PlayCircleOutline as InstanceIcon,
@@ -52,6 +54,24 @@ interface DashboardStats {
   daily_stats: Array<{ date: string; total: number; success: number; failed: number }>;
 }
 
+interface RecentInstance {
+  id: string;
+  workflow_name: string;
+  status: string;
+  progress: number;
+  triggered_by: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+interface RecentLog {
+  id: string;
+  message: string;
+  level: string;
+  timestamp: string;
+  node_name?: string;
+}
+
 const statusColors: Record<string, 'success' | 'error' | 'warning' | 'info' | 'default'> = {
   completed: 'success',
   running: 'info',
@@ -70,16 +90,19 @@ const statusLabels: Record<string, string> = {
 
 export default function Dashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [recentInstances, setRecentInstances] = useState<any[]>([]);
-  const [recentLogs, setRecentLogs] = useState<any[]>([]);
+  const [recentInstances, setRecentInstances] = useState<RecentInstance[]>([]);
+  const [recentLogs, setRecentLogs] = useState<RecentLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const theme = useTheme();
 
   useEffect(() => {
     loadData();
   }, []);
 
   const loadData = async () => {
+    setError(null);
     try {
       const [statsRes, instancesRes, logsRes] = await Promise.all([
         dashboardApi.stats(),
@@ -91,6 +114,7 @@ export default function Dashboard() {
       setRecentLogs(logsRes.data);
     } catch (err) {
       console.error('Failed to load dashboard data', err);
+      setError('加载仪表盘数据失败，请检查网络后重试');
     } finally {
       setLoading(false);
     }
@@ -110,8 +134,8 @@ export default function Dashboard() {
       value: stats?.workflows.total ?? 0,
       subtitle: `${stats?.workflows.active ?? 0} 个活跃`,
       icon: <WorkflowIcon />,
-      color: '#6366f1',
-      bg: '#eef2ff',
+      color: theme.palette.primary.main,
+      bg: alpha(theme.palette.primary.main, 0.08),
       link: '/workflows',
     },
     {
@@ -119,8 +143,8 @@ export default function Dashboard() {
       value: stats?.instances.total ?? 0,
       subtitle: `今日 ${stats?.instances.today ?? 0} 次`,
       icon: <InstanceIcon />,
-      color: '#10b981',
-      bg: '#ecfdf5',
+      color: theme.palette.success.main,
+      bg: alpha(theme.palette.success.main, 0.08),
       link: '/instances',
     },
     {
@@ -128,8 +152,8 @@ export default function Dashboard() {
       value: `${stats?.instances.success_rate ?? 0}%`,
       subtitle: `${stats?.instances.running ?? 0} 个运行中`,
       icon: <TrendingIcon />,
-      color: '#f59e0b',
-      bg: '#fffbeb',
+      color: theme.palette.warning.main,
+      bg: alpha(theme.palette.warning.main, 0.08),
       link: '/instances',
     },
     {
@@ -137,14 +161,23 @@ export default function Dashboard() {
       value: stats?.errors_today ?? 0,
       subtitle: `${stats?.schedules.active ?? 0} 个活跃计划`,
       icon: <ErrorIcon />,
-      color: '#ef4444',
-      bg: '#fef2f2',
+      color: theme.palette.error.main,
+      bg: alpha(theme.palette.error.main, 0.08),
       link: '/logs',
     },
   ];
 
   return (
     <Box>
+      {/* 错误提示 */}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }} action={
+          <Button color="inherit" size="small" onClick={loadData}>重试</Button>
+        }>
+          {error}
+        </Alert>
+      )}
+
       {/* Header with Quick Actions */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3 }}>
         <Box>
@@ -267,13 +300,19 @@ export default function Dashboard() {
               </Typography>
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={stats?.daily_stats ?? []}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
-                  <RechartsTooltip />
+                  <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} />
+                  <XAxis dataKey="date" tick={{ fontSize: 12, fill: theme.palette.text.secondary }} />
+                  <YAxis tick={{ fontSize: 12, fill: theme.palette.text.secondary }} />
+                  <RechartsTooltip
+                    contentStyle={{
+                      backgroundColor: theme.palette.background.paper,
+                      borderColor: theme.palette.divider,
+                      color: theme.palette.text.primary,
+                    }}
+                  />
                   <Legend />
-                  <Bar dataKey="success" name="成功" fill="#10b981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="failed" name="失败" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="success" name="成功" fill={theme.palette.success.main} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="failed" name="失败" fill={theme.palette.error.main} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </CardContent>
@@ -293,7 +332,7 @@ export default function Dashboard() {
                 </Button>
               </Box>
               <Box sx={{ maxHeight: 280, overflow: 'auto' }}>
-                {recentLogs.map((log: any, idx: number) => (
+                {recentLogs.map((log, idx) => (
                   <Box
                     key={log.id || idx}
                     sx={{
@@ -301,7 +340,11 @@ export default function Dashboard() {
                       px: 1.5,
                       mb: 0.5,
                       borderRadius: 1.5,
-                      bgcolor: log.level === 'error' ? '#fef2f2' : log.level === 'warning' ? '#fffbeb' : '#f8fafc',
+                      bgcolor: log.level === 'error'
+                        ? alpha(theme.palette.error.main, 0.08)
+                        : log.level === 'warning'
+                          ? alpha(theme.palette.warning.main, 0.08)
+                          : alpha(theme.palette.primary.main, 0.05),
                       borderLeft: 3,
                       borderColor:
                         log.level === 'error' ? 'error.main' :
@@ -352,7 +395,7 @@ export default function Dashboard() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {recentInstances.map((inst: any) => (
+                    {recentInstances.map((inst) => (
                       <TableRow key={inst.id} hover>
                         <TableCell>
                           <Typography variant="body2" fontWeight={500}>

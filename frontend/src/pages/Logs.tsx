@@ -4,8 +4,9 @@ import {
   TableCell, TableContainer, TableHead, TableRow, Paper,
   CircularProgress, TextField, MenuItem, Select, FormControl,
   InputLabel, Chip, IconButton, Tooltip, Collapse, Checkbox,
-  FormControlLabel, InputAdornment,
+  FormControlLabel, InputAdornment, TablePagination,
 } from '@mui/material';
+import { useTheme, alpha } from '@mui/material/styles';
 import type { SelectChangeEvent } from '@mui/material';
 import {
   Refresh as RefreshIcon, Search as SearchIcon,
@@ -73,15 +74,14 @@ const LEVEL_CFG: Record<string, LevelCfg> = {
 interface StatCard {
   key: keyof LogStats;
   label: string;
-  color: string;
-  bg: string;
+  paletteKey: 'primary' | 'info' | 'warning' | 'error';
 }
 
 const STAT_CARDS: StatCard[] = [
-  { key: 'total', label: '总日志', color: '#6366f1', bg: 'rgba(99,102,241,0.08)' },
-  { key: 'info', label: '信息', color: '#2196f3', bg: 'rgba(33,150,243,0.08)' },
-  { key: 'warnings', label: '警告', color: '#f59e0b', bg: 'rgba(245,158,11,0.08)' },
-  { key: 'errors', label: '错误', color: '#ef4444', bg: 'rgba(239,68,68,0.08)' },
+  { key: 'total', label: '总日志', paletteKey: 'primary' },
+  { key: 'info', label: '信息', paletteKey: 'info' },
+  { key: 'warnings', label: '警告', paletteKey: 'warning' },
+  { key: 'errors', label: '错误', paletteKey: 'error' },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -191,6 +191,7 @@ function LogRow({ log }: { log: LogEntry }) {
 /* ------------------------------------------------------------------ */
 
 export default function Logs() {
+  const theme = useTheme();
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [stats, setStats] = useState<LogStats>({
     total: 0, info: 0, warnings: 0, errors: 0,
@@ -199,6 +200,8 @@ export default function Logs() {
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(50);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   /* ---------- 数据获取 ---------- */
@@ -252,7 +255,7 @@ export default function Logs() {
   /* ---------- 渲染 ---------- */
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box>
       {/* 页面标题 */}
       <Box
         sx={{
@@ -279,27 +282,30 @@ export default function Logs() {
 
       {/* 统计卡片 */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
-        {STAT_CARDS.map((c) => (
-          <Grid item xs={6} sm={3} key={c.key}>
-            <Card
-              variant="outlined"
-              sx={{ bgcolor: c.bg, borderColor: 'transparent' }}
-            >
-              <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
-                <Typography variant="body2" color="text.secondary" gutterBottom>
-                  {c.label}
-                </Typography>
-                <Typography
-                  variant="h4"
-                  fontWeight={700}
-                  sx={{ color: c.color }}
-                >
-                  {stats[c.key]}
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-        ))}
+        {STAT_CARDS.map((c) => {
+          const paletteColor = theme.palette[c.paletteKey].main;
+          return (
+            <Grid item xs={6} sm={3} key={c.key}>
+              <Card
+                variant="outlined"
+                sx={{ bgcolor: alpha(paletteColor, 0.08), borderColor: 'transparent' }}
+              >
+                <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
+                  <Typography variant="body2" color="text.secondary" gutterBottom>
+                    {c.label}
+                  </Typography>
+                  <Typography
+                    variant="h4"
+                    fontWeight={700}
+                    sx={{ color: paletteColor }}
+                  >
+                    {stats[c.key]}
+                  </Typography>
+                </CardContent>
+              </Card>
+            </Grid>
+          );
+        })}
       </Grid>
 
       {/* 过滤栏 */}
@@ -387,11 +393,22 @@ export default function Logs() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {logs.map((log) => (
+              {logs.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage).map((log) => (
                 <LogRow key={log.id} log={log} />
               ))}
             </TableBody>
           </Table>
+          <TablePagination
+            component="div"
+            count={logs.length}
+            page={page}
+            onPageChange={(_, p) => setPage(p)}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={(e) => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
+            rowsPerPageOptions={[25, 50, 100]}
+            labelRowsPerPage="每页行数"
+            labelDisplayedRows={({ from, to, count }) => `${from}–${to} / 共 ${count}`}
+          />
         </TableContainer>
       )}
     </Box>

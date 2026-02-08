@@ -159,12 +159,17 @@ class WorkflowExecutor:
                 "wait": "wait",
                 "screenshot": "screenshot",
                 "openApp": "open_app",
+                "openUrl": "open_url",
                 "mouseMove": "mouse_move",
                 "scroll": "scroll",
                 "imageClick": "image_click",
                 "imageWait": "image_wait",
                 "condition": "condition",
                 "loop": "loop",
+                "relativeClick": "relative_click",
+                "relativeDoubleClick": "relative_double_click",
+                "relativeRightClick": "relative_right_click",
+                "relativeInput": "relative_input",
             }
 
             action_type = action_map.get(node_type, node_type)

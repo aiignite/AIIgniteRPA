@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ReactFlow, {
   addEdge,
@@ -50,6 +50,7 @@ import {
   ListItemIcon,
   ListItemText,
   InputAdornment,
+  useTheme,
 } from '@mui/material';
 import {
   Save as SaveIcon,
@@ -86,11 +87,33 @@ import {
   HelpOutline as HelpIcon,
   Image as ImageExportIcon,
   Map as MapIcon,
+  SmartToy as AIIcon,
+  CropFree as RelativeIcon,
+  AdsClick as RelClickIcon,
 } from '@mui/icons-material';
 import { toPng } from 'html-to-image';
-import { workflowApi, instanceApi } from '../api';
+import { workflowApi, instanceApi, agentApi, systemApi, Agent } from '../api';
+import type { CanvasUpdate, InstalledApp } from '../api';
 import ImageBrowser from '../components/ImageBrowser';
 import WorkflowScreenshots from '../components/WorkflowScreenshots';
+import AISidebar from '../components/AISidebar';
+import { useAIStore } from '../store/aiStore';
+
+// ============ Node ID 工具 ============
+
+/** 为指定类型生成不重复的节点 ID，格式: type-N */
+function generateUniqueNodeId(type: string, existingNodes: Node[]): string {
+  const pattern = new RegExp(`^${type}-(\\d+)$`);
+  let maxNum = 0;
+  for (const n of existingNodes) {
+    const match = n.id.match(pattern);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return `${type}-${maxNum + 1}`;
+}
 
 // ============ Custom Edge with Label ============
 
@@ -216,7 +239,7 @@ function EndNode({ data }: { data: CustomNodeData }) {
   );
 }
 
-function ActionNode({ data, selected }: { data: CustomNodeData; selected?: boolean }) {
+function ActionNode({ id, data, selected }: { id: string; data: CustomNodeData; selected?: boolean }) {
   const iconMap: Record<string, any> = {
     click: <ClickIcon sx={{ fontSize: 18 }} />,
     doubleClick: <ClickIcon sx={{ fontSize: 18 }} />,
@@ -232,6 +255,10 @@ function ActionNode({ data, selected }: { data: CustomNodeData; selected?: boole
     imageInput: <ImageIcon sx={{ fontSize: 18 }} />,
     imageWait: <ImageIcon sx={{ fontSize: 18 }} />,
     hotkey: <TypeIcon sx={{ fontSize: 18 }} />,
+    relativeClick: <RelClickIcon sx={{ fontSize: 18 }} />,
+    relativeDoubleClick: <RelClickIcon sx={{ fontSize: 18 }} />,
+    relativeRightClick: <RelClickIcon sx={{ fontSize: 18 }} />,
+    relativeInput: <RelClickIcon sx={{ fontSize: 18 }} />,
   };
 
   const colorMap: Record<string, string> = {
@@ -249,6 +276,10 @@ function ActionNode({ data, selected }: { data: CustomNodeData; selected?: boole
     imageInput: '#ec4899',
     imageWait: '#ec4899',
     hotkey: '#8b5cf6',
+    relativeClick: '#0ea5e9',
+    relativeDoubleClick: '#0ea5e9',
+    relativeRightClick: '#0ea5e9',
+    relativeInput: '#0ea5e9',
   };
 
   const nodeType = data.nodeType || 'click';
@@ -258,9 +289,9 @@ function ActionNode({ data, selected }: { data: CustomNodeData; selected?: boole
   return (
     <Box
       sx={{
-        bgcolor: 'white',
+        bgcolor: 'background.paper',
         border: 2,
-        borderColor: selected ? '#1e293b' : color,
+        borderColor: selected ? 'text.primary' : color,
         borderRadius: 2,
         minWidth: 180,
         boxShadow: selected
@@ -273,11 +304,14 @@ function ActionNode({ data, selected }: { data: CustomNodeData; selected?: boole
       <Handle type="target" position={Position.Top} style={{ background: color }} />
       <Box sx={{ bgcolor: color, color: 'white', px: 1.5, py: 0.6, display: 'flex', alignItems: 'center', gap: 0.8 }}>
         {icon}
-        <Typography variant="caption" fontWeight={600}>
+        <Typography variant="caption" fontWeight={600} sx={{ flex: 1 }}>
           {data.label || nodeType}
         </Typography>
+        <Typography variant="caption" sx={{ opacity: 0.7, fontSize: 10, fontFamily: 'monospace' }}>
+          {id}
+        </Typography>
       </Box>
-      <Box sx={{ px: 1.5, py: 1, fontSize: 12, color: '#64748b' }}>
+      <Box sx={{ px: 1.5, py: 1, fontSize: 12, color: 'text.secondary' }}>
         {data.params?.text && <div>文本: {data.params.text}</div>}
         {data.params?.x !== undefined && <div>坐标: ({data.params.x}, {data.params.y})</div>}
         {data.params?.seconds && <div>等待: {data.params.seconds}s</div>}
@@ -288,7 +322,7 @@ function ActionNode({ data, selected }: { data: CustomNodeData; selected?: boole
         {data.params?.on_error === 'retry' && <div style={{ color: '#f59e0b' }}>⟳ 重试{data.params?.retry_count || 3}次</div>}
         {(data.params?.timeout_seconds ?? 0) > 0 && <div>超时: {data.params?.timeout_seconds}s</div>}
         {!data.params || Object.keys(data.params).length === 0 ? (
-          <div style={{ color: '#94a3b8' }}>双击配置参数</div>
+          <div style={{ opacity: 0.5 }}>双击配置参数</div>
         ) : null}
       </Box>
       <Handle type="source" position={Position.Bottom} style={{ background: color }} />
@@ -296,11 +330,11 @@ function ActionNode({ data, selected }: { data: CustomNodeData; selected?: boole
   );
 }
 
-function ConditionNode({ data }: { data: CustomNodeData }) {
+function ConditionNode({ id, data }: { id: string; data: CustomNodeData }) {
   return (
     <Box
       sx={{
-        bgcolor: 'white',
+        bgcolor: 'background.paper',
         border: 2,
         borderColor: '#f59e0b',
         borderRadius: 2,
@@ -312,11 +346,14 @@ function ConditionNode({ data }: { data: CustomNodeData }) {
       <Handle type="target" position={Position.Top} style={{ background: '#f59e0b' }} />
       <Box sx={{ bgcolor: '#f59e0b', color: 'white', px: 1.5, py: 0.6, display: 'flex', alignItems: 'center', gap: 0.8 }}>
         <ConditionIcon sx={{ fontSize: 18 }} />
-        <Typography variant="caption" fontWeight={600}>
+        <Typography variant="caption" fontWeight={600} sx={{ flex: 1 }}>
           {data.label || '条件判断'}
         </Typography>
+        <Typography variant="caption" sx={{ opacity: 0.7, fontSize: 10, fontFamily: 'monospace' }}>
+          {id}
+        </Typography>
       </Box>
-      <Box sx={{ px: 1.5, py: 1, fontSize: 12, color: '#64748b' }}>
+      <Box sx={{ px: 1.5, py: 1, fontSize: 12, color: 'text.secondary' }}>
         {data.params?.condition || '双击配置条件'}
       </Box>
       <Handle
@@ -335,11 +372,11 @@ function ConditionNode({ data }: { data: CustomNodeData }) {
   );
 }
 
-function LoopNode({ data }: { data: CustomNodeData }) {
+function LoopNode({ id, data }: { id: string; data: CustomNodeData }) {
   return (
     <Box
       sx={{
-        bgcolor: 'white',
+        bgcolor: 'background.paper',
         border: 2,
         borderColor: '#8b5cf6',
         borderRadius: 2,
@@ -351,11 +388,14 @@ function LoopNode({ data }: { data: CustomNodeData }) {
       <Handle type="target" position={Position.Top} style={{ background: '#8b5cf6' }} />
       <Box sx={{ bgcolor: '#8b5cf6', color: 'white', px: 1.5, py: 0.6, display: 'flex', alignItems: 'center', gap: 0.8 }}>
         <LoopIcon sx={{ fontSize: 18 }} />
-        <Typography variant="caption" fontWeight={600}>
+        <Typography variant="caption" fontWeight={600} sx={{ flex: 1 }}>
           {data.label || '循环'}
         </Typography>
+        <Typography variant="caption" sx={{ opacity: 0.7, fontSize: 10, fontFamily: 'monospace' }}>
+          {id}
+        </Typography>
       </Box>
-      <Box sx={{ px: 1.5, py: 1, fontSize: 12, color: '#64748b' }}>
+      <Box sx={{ px: 1.5, py: 1, fontSize: 12, color: 'text.secondary' }}>
         次数: {data.params?.count || '未设置'}
       </Box>
       <Handle
@@ -393,6 +433,10 @@ const nodeTypes: NodeTypes = {
   hotkey: ActionNode,
   condition: ConditionNode,
   loop: LoopNode,
+  relativeClick: ActionNode,
+  relativeDoubleClick: ActionNode,
+  relativeRightClick: ActionNode,
+  relativeInput: ActionNode,
 };
 
 // ============ Node Palette ============
@@ -409,6 +453,10 @@ const paletteItems = [
   { type: 'imageDoubleClick', label: '图像双击', icon: <ImageIcon />, color: '#ec4899', category: '图像识别' },
   { type: 'imageInput', label: '图像定位输入', icon: <ImageIcon />, color: '#ec4899', category: '图像识别' },
   { type: 'imageWait', label: '等待图像', icon: <ImageIcon />, color: '#ec4899', category: '图像识别' },
+  { type: 'relativeClick', label: '窗口相对点击', icon: <RelClickIcon />, color: '#0ea5e9', category: '相对定位' },
+  { type: 'relativeDoubleClick', label: '窗口相对双击', icon: <RelClickIcon />, color: '#0ea5e9', category: '相对定位' },
+  { type: 'relativeRightClick', label: '窗口相对右击', icon: <RelClickIcon />, color: '#0ea5e9', category: '相对定位' },
+  { type: 'relativeInput', label: '窗口相对输入', icon: <RelClickIcon />, color: '#0ea5e9', category: '相对定位' },
   { type: 'wait', label: '等待', icon: <WaitIcon />, color: '#f59e0b', category: '流程控制' },
   { type: 'condition', label: '条件判断', icon: <ConditionIcon />, color: '#f59e0b', category: '流程控制' },
   { type: 'loop', label: '循环', icon: <LoopIcon />, color: '#8b5cf6', category: '流程控制' },
@@ -532,6 +580,7 @@ function PropertyPanel({
   onDelete,
   onDuplicate,
   onOpenImageBrowser,
+  installedApps,
 }: {
   node: Node | null;
   onUpdate: (id: string, data: any) => void;
@@ -539,6 +588,7 @@ function PropertyPanel({
   onDelete: (id: string) => void;
   onDuplicate: (node: Node) => void;
   onOpenImageBrowser: () => void;
+  installedApps: InstalledApp[];
 }) {
   if (!node) return null;
 
@@ -579,6 +629,10 @@ function PropertyPanel({
               onChange={(e) => handleParamChange('y', parseInt(e.target.value) || 0)}
               sx={{ mb: 1.5 }}
             />
+            <Alert severity="info" sx={{ mb: 1.5, fontSize: 12, '& .MuiAlert-message': { py: 0 } }}>
+              <strong>坐标注意</strong>：绝对坐标在显示器关闭/分辨率改变时可能偏移。
+              建议使用「图像识别点击」节点替代，以确保定位一致性。
+            </Alert>
           </>
         );
       case 'typeText':
@@ -619,15 +673,37 @@ function PropertyPanel({
         );
       case 'openApp':
         return (
-          <TextField
-            label="应用路径"
-            size="small"
-            fullWidth
-            value={data.params?.app_path ?? ''}
-            onChange={(e) => handleParamChange('app_path', e.target.value)}
-            placeholder="/Applications/Safari.app"
-            sx={{ mb: 1.5 }}
-          />
+          <>
+            {installedApps.length > 0 && (
+              <FormControl fullWidth size="small" sx={{ mb: 1.5 }}>
+                <InputLabel>从列表选择应用</InputLabel>
+                <Select
+                  value={data.params?.app_path ?? ''}
+                  label="从列表选择应用"
+                  onChange={(e) => {
+                    handleParamChange('app_path', e.target.value);
+                    const app = installedApps.find((a) => a.path === e.target.value);
+                    if (app) handleLabelChange(`打开 ${app.name}`);
+                  }}
+                >
+                  {installedApps.map((app) => (
+                    <MenuItem key={app.path} value={app.path}>
+                      {app.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+            <TextField
+              label="应用路径（手动输入）"
+              size="small"
+              fullWidth
+              value={data.params?.app_path ?? ''}
+              onChange={(e) => handleParamChange('app_path', e.target.value)}
+              placeholder="/Applications/Safari.app"
+              sx={{ mb: 1.5 }}
+            />
+          </>
         );
       case 'mouseMove':
         return (
@@ -659,6 +735,10 @@ function PropertyPanel({
               onChange={(e) => handleParamChange('duration', parseFloat(e.target.value) || 0.3)}
               sx={{ mb: 1.5 }}
             />
+            <Alert severity="info" sx={{ mb: 1.5, fontSize: 12, '& .MuiAlert-message': { py: 0 } }}>
+              <strong>坐标注意</strong>：绝对坐标在显示器关闭/分辨率改变时可能偏移。
+              建议使用「图像识别」节点替代。
+            </Alert>
           </>
         );
       case 'scroll':
@@ -958,6 +1038,132 @@ function PropertyPanel({
             )}
           </>
         );
+      case 'relativeClick':
+      case 'relativeDoubleClick':
+      case 'relativeRightClick':
+        return (
+          <>
+            <TextField
+              label="目标窗口标题（模糊匹配）"
+              size="small"
+              fullWidth
+              value={data.params?.window_title ?? ''}
+              onChange={(e) => handleParamChange('window_title', e.target.value)}
+              placeholder="例: Chrome、微信、计算器"
+              helperText="填写目标应用的窗口标题关键词"
+              sx={{ mb: 1.5 }}
+            />
+            <Alert severity="info" sx={{ mb: 1.5, fontSize: 12, '& .MuiAlert-message': { py: 0 } }}>
+              <strong>相对坐标</strong>：以目标窗口左上角为原点 (0,0)，右下角为 (1,1)。
+              例如窗口正中间 = (0.5, 0.5)。
+            </Alert>
+            <Box sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
+              <TextField
+                label="相对 X (0~1)"
+                type="number"
+                size="small"
+                fullWidth
+                value={data.params?.rel_x ?? 0.5}
+                onChange={(e) => handleParamChange('rel_x', parseFloat(e.target.value) || 0)}
+                inputProps={{ step: 0.01, min: 0, max: 1 }}
+              />
+              <TextField
+                label="相对 Y (0~1)"
+                type="number"
+                size="small"
+                fullWidth
+                value={data.params?.rel_y ?? 0.5}
+                onChange={(e) => handleParamChange('rel_y', parseFloat(e.target.value) || 0)}
+                inputProps={{ step: 0.01, min: 0, max: 1 }}
+              />
+            </Box>
+            <Box sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
+              <TextField
+                label="偏移 X (像素)"
+                type="number"
+                size="small"
+                fullWidth
+                value={data.params?.offset_x ?? 0}
+                onChange={(e) => handleParamChange('offset_x', parseInt(e.target.value) || 0)}
+              />
+              <TextField
+                label="偏移 Y (像素)"
+                type="number"
+                size="small"
+                fullWidth
+                value={data.params?.offset_y ?? 0}
+                onChange={(e) => handleParamChange('offset_y', parseInt(e.target.value) || 0)}
+              />
+            </Box>
+          </>
+        );
+      case 'relativeInput':
+        return (
+          <>
+            <TextField
+              label="目标窗口标题（模糊匹配）"
+              size="small"
+              fullWidth
+              value={data.params?.window_title ?? ''}
+              onChange={(e) => handleParamChange('window_title', e.target.value)}
+              placeholder="例: Chrome、微信、计算器"
+              helperText="填写目标应用的窗口标题关键词"
+              sx={{ mb: 1.5 }}
+            />
+            <Alert severity="info" sx={{ mb: 1.5, fontSize: 12, '& .MuiAlert-message': { py: 0 } }}>
+              <strong>相对坐标</strong>：以目标窗口左上角为原点 (0,0)，右下角为 (1,1)。
+              先点击指定位置，然后输入文本。
+            </Alert>
+            <Box sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
+              <TextField
+                label="相对 X (0~1)"
+                type="number"
+                size="small"
+                fullWidth
+                value={data.params?.rel_x ?? 0.5}
+                onChange={(e) => handleParamChange('rel_x', parseFloat(e.target.value) || 0)}
+                inputProps={{ step: 0.01, min: 0, max: 1 }}
+              />
+              <TextField
+                label="相对 Y (0~1)"
+                type="number"
+                size="small"
+                fullWidth
+                value={data.params?.rel_y ?? 0.5}
+                onChange={(e) => handleParamChange('rel_y', parseFloat(e.target.value) || 0)}
+                inputProps={{ step: 0.01, min: 0, max: 1 }}
+              />
+            </Box>
+            <TextField
+              label="输入文本"
+              size="small"
+              fullWidth
+              multiline
+              rows={2}
+              value={data.params?.text ?? ''}
+              onChange={(e) => handleParamChange('text', e.target.value)}
+              sx={{ mb: 1.5 }}
+            />
+            <Box sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
+              <TextField
+                label="偏移 X (像素)"
+                type="number"
+                size="small"
+                fullWidth
+                value={data.params?.offset_x ?? 0}
+                onChange={(e) => handleParamChange('offset_x', parseInt(e.target.value) || 0)}
+              />
+              <TextField
+                label="偏移 Y (像素)"
+                type="number"
+                size="small"
+                fullWidth
+                value={data.params?.offset_y ?? 0}
+                onChange={(e) => handleParamChange('offset_y', parseInt(e.target.value) || 0)}
+              />
+            </Box>
+          </>
+        );
       default:
         return null;
     }
@@ -998,7 +1204,16 @@ function PropertyPanel({
         fullWidth
         value={data.label || ''}
         onChange={(e) => handleLabelChange(e.target.value)}
-        sx={{ mb: 2 }}
+        sx={{ mb: 1.5 }}
+      />
+
+      <TextField
+        label="节点 ID"
+        size="small"
+        fullWidth
+        value={node.id}
+        InputProps={{ readOnly: true }}
+        sx={{ mb: 2, '& .MuiInputBase-input': { fontFamily: 'monospace', color: 'text.secondary' } }}
       />
 
       <Chip label={nodeType} size="small" sx={{ mb: 2 }} />
@@ -1086,6 +1301,9 @@ function WorkflowEditorInner() {
   const { id } = useParams();
   const navigate = useNavigate();
   const reactFlowInstance = useReactFlow();
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const edgeColor = isDark ? '#555' : '#94a3b8';
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [workflowName, setWorkflowName] = useState('新流程');
@@ -1094,6 +1312,8 @@ function WorkflowEditorInner() {
   const [saving, setSaving] = useState(false);
   const [runDialogOpen, setRunDialogOpen] = useState(false);
   const [running, setRunning] = useState(false);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState('');
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null);
@@ -1106,7 +1326,34 @@ function WorkflowEditorInner() {
   const [imageBrowserOpen, setImageBrowserOpen] = useState(false);
   const [screenshotsOpen, setScreenshotsOpen] = useState(false);
   const [paletteWidth, setPaletteWidth] = useState(200);
+  const [installedApps, setInstalledApps] = useState<InstalledApp[]>([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+
+  // ========= AI 助手 =========
+  const { panelOpen: aiPanelOpen, togglePanel: toggleAIPanel } = useAIStore();
+
+  // 获取画布数据供 AI 读取
+  const getCanvasData = useCallback(() => {
+    return {
+      nodes: nodes.map((n) => ({ id: n.id, type: n.type, position: n.position, data: n.data })),
+      edges: edges.map((e) => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle, type: e.type })),
+    };
+  }, [nodes, edges]);
+
+  // AI 应用画布更新
+  const handleAICanvasUpdate = useCallback((update: CanvasUpdate) => {
+    if (!update?.data) return;
+    const { action, data } = update;
+    if (action === 'replace') {
+      setNodes(data.nodes as Node[]);
+      setEdges(data.edges as Edge[]);
+      setSnackbar({ open: true, message: 'AI 已更新画布内容', severity: 'success' });
+    } else if (action === 'merge' || action === 'add_nodes') {
+      setNodes((prev) => [...prev, ...(data.nodes as Node[])]);
+      setEdges((prev) => [...prev, ...(data.edges as Edge[])]);
+      setSnackbar({ open: true, message: 'AI 已添加新节点到画布', severity: 'success' });
+    }
+  }, [setNodes, setEdges]);
 
   // ========= Undo / Redo =========
   const historyRef = useRef<{ nodes: Node[]; edges: Edge[] }[]>([]);
@@ -1270,6 +1517,13 @@ function WorkflowEditorInner() {
     }
   };
 
+  // 加载已安装应用列表（用于 openApp 节点选择器）
+  useEffect(() => {
+    systemApi.listApplications()
+      .then((res) => setInstalledApps(res.data.applications || []))
+      .catch(() => { /* 静默失败 */ });
+  }, []);
+
   const onConnect = useCallback(
     (params: Connection) => {
       const hasLabel = params.sourceHandle === 'true' || params.sourceHandle === 'false'
@@ -1280,7 +1534,7 @@ function WorkflowEditorInner() {
         type: hasLabel ? 'labeled' : 'smoothstep',
         animated: true,
         markerEnd: { type: MarkerType.ArrowClosed },
-        style: { strokeWidth: 2, stroke: '#94a3b8' },
+        style: { strokeWidth: 2, stroke: edgeColor },
       } as Edge;
       setEdges((eds) => addEdge(newEdge, eds));
     },
@@ -1341,20 +1595,23 @@ function WorkflowEditorInner() {
   };
 
   const addNode = (type: string, label: string) => {
-    const newNode: Node = {
-      id: `${type}-${Date.now()}`,
-      type,
-      position: {
-        x: 250 + Math.random() * 100,
-        y: 150 + Math.random() * 200,
-      },
-      data: {
-        label,
-        nodeType: type,
-        params: {},
-      },
-    };
-    setNodes((nds) => [...nds, newNode]);
+    setNodes((nds) => {
+      const newId = generateUniqueNodeId(type, nds);
+      const newNode: Node = {
+        id: newId,
+        type,
+        position: {
+          x: 250 + Math.random() * 100,
+          y: 150 + Math.random() * 200,
+        },
+        data: {
+          label,
+          nodeType: type,
+          params: {},
+        },
+      };
+      return [...nds, newNode];
+    });
   };
 
   const handleSave = async () => {
@@ -1429,13 +1686,26 @@ function WorkflowEditorInner() {
       setValidationWarnings([]);
       setRunDialogOpen(true);
     }
+
+    if (agents.length === 0) {
+      try {
+        const res = await agentApi.list();
+        setAgents(res.data || []);
+      } catch {
+        setAgents([]);
+      }
+    }
   };
 
   const confirmRun = async () => {
     setRunning(true);
     setRunDialogOpen(false);
     try {
-      await instanceApi.create({ workflow_id: id!, triggered_by: 'manual' });
+      await instanceApi.create({
+        workflow_id: id!,
+        triggered_by: 'manual',
+        agent_id: selectedAgentId || undefined,
+      });
       setSnackbar({ open: true, message: '流程已启动运行', severity: 'success' });
     } catch (err) {
       setSnackbar({ open: true, message: '启动失败', severity: 'error' });
@@ -1516,7 +1786,7 @@ function WorkflowEditorInner() {
           type: e.type || 'smoothstep',
           animated: e.animated ?? true,
           markerEnd: { type: MarkerType.ArrowClosed },
-          style: { strokeWidth: 2, stroke: '#94a3b8' },
+          style: { strokeWidth: 2, stroke: edgeColor },
         }));
 
         setNodes(validNodes as Node[]);
@@ -1539,7 +1809,7 @@ function WorkflowEditorInner() {
     }
     try {
       const dataUrl = await toPng(viewport, {
-        backgroundColor: '#ffffff',
+        backgroundColor: isDark ? '#1e1e1e' : '#ffffff',
         quality: 1.0,
         pixelRatio: 2,
       });
@@ -1571,13 +1841,16 @@ function WorkflowEditorInner() {
         y: event.clientY,
       });
 
-      const newNode: Node = {
-        id: `${type}-${Date.now()}`,
-        type,
-        position,
-        data: { label, nodeType: type, params: {} },
-      };
-      setNodes((nds) => [...nds, newNode]);
+      setNodes((nds) => {
+        const newId = generateUniqueNodeId(type, nds);
+        const newNode: Node = {
+          id: newId,
+          type,
+          position,
+          data: { label, nodeType: type, params: {} },
+        };
+        return [...nds, newNode];
+      });
     },
     [setNodes, reactFlowInstance]
   );
@@ -1600,7 +1873,7 @@ function WorkflowEditorInner() {
     setEdges(template.edges.map((e) => ({
       ...e,
       markerEnd: { type: MarkerType.ArrowClosed },
-      style: { strokeWidth: 2, stroke: '#94a3b8' },
+      style: { strokeWidth: 2, stroke: edgeColor },
     })) as Edge[]);
     setWorkflowName(template.name);
     setTemplateDialogOpen(false);
@@ -1704,6 +1977,20 @@ function WorkflowEditorInner() {
             <HelpIcon />
           </IconButton>
         </Tooltip>
+        <Tooltip title={aiPanelOpen ? '关闭 AI 助手' : '打开 AI 助手'}>
+          <IconButton
+            onClick={toggleAIPanel}
+            size="small"
+            color={aiPanelOpen ? 'primary' : 'default'}
+            sx={{
+              bgcolor: aiPanelOpen ? 'primary.main' : 'transparent',
+              color: aiPanelOpen ? 'white' : 'inherit',
+              '&:hover': { bgcolor: aiPanelOpen ? 'primary.dark' : 'action.hover' },
+            }}
+          >
+            <AIIcon />
+          </IconButton>
+        </Tooltip>
         <Button
           variant="contained"
           startIcon={<PlayIcon />}
@@ -1717,7 +2004,7 @@ function WorkflowEditorInner() {
       </Box>
 
       {/* Editor Body */}
-      <Box sx={{ flex: 1, display: 'flex' }}>
+      <Box sx={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
         {/* Left Palette */}
         <Box
           sx={{
@@ -1774,14 +2061,15 @@ function WorkflowEditorInner() {
                         px: 0.8,
                         borderRadius: 1,
                         cursor: 'grab',
-                        bgcolor: '#f8fafc',
-                        border: '1px solid #e2e8f0',
+                        bgcolor: 'action.hover',
+                        border: '1px solid',
+                        borderColor: 'divider',
                         fontSize: 11,
                         lineHeight: 1.2,
                         minWidth: 0,
                         flex: '0 0 calc(50% - 4px)',
                         '&:hover': {
-                          bgcolor: '#eef2ff',
+                          bgcolor: 'action.selected',
                           borderColor: item.color,
                         },
                         transition: 'all 0.15s',
@@ -1829,7 +2117,7 @@ function WorkflowEditorInner() {
         />
 
         {/* React Flow Canvas */}
-        <Box sx={{ flex: 1, position: 'relative' }} ref={reactFlowWrapper}>
+        <Box sx={{ flex: 1, position: 'relative', overflow: 'hidden' }} ref={reactFlowWrapper} className={isDark ? 'dark' : ''}>
           <ReactFlow
             nodes={nodes}
             edges={edges.map((e) => ({
@@ -1838,7 +2126,7 @@ function WorkflowEditorInner() {
               style: {
                 ...e.style,
                 strokeWidth: e.id === selectedEdgeId ? 3 : 2,
-                stroke: e.id === selectedEdgeId ? '#6366f1' : (e.style?.stroke || '#94a3b8'),
+                stroke: e.id === selectedEdgeId ? theme.palette.primary.main : (e.style?.stroke || edgeColor),
               },
             }))}
             onNodesChange={onNodesChange}
@@ -1852,22 +2140,22 @@ function WorkflowEditorInner() {
             onDragOver={onDragOver}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
-            defaultEdgeOptions={{
+            defaultEdgeOptions={useMemo(() => ({
               type: 'smoothstep',
               animated: true,
               markerEnd: { type: MarkerType.ArrowClosed },
-              style: { strokeWidth: 2, stroke: '#94a3b8' },
-            }}
+              style: { strokeWidth: 2, stroke: edgeColor },
+            }), [edgeColor])}
             fitView
             deleteKeyCode={['Backspace', 'Delete']}
             proOptions={{ hideAttribution: true }}
           >
-            <Background gap={20} size={1} color="#e2e8f0" />
+            <Background gap={20} size={1} color={isDark ? '#333' : '#e2e8f0'} />
             <Controls />
             {showMiniMap && (
               <MiniMap
                 nodeStrokeColor="#6366f1"
-                nodeColor="#eef2ff"
+                nodeColor={isDark ? '#2d2d3d' : '#eef2ff'}
                 style={{ borderRadius: 8 }}
               />
             )}
@@ -1884,9 +2172,16 @@ function WorkflowEditorInner() {
               onDelete={handleDeleteNode}
               onDuplicate={handleDuplicateNode}
               onOpenImageBrowser={() => setImageBrowserOpen(true)}
+              installedApps={installedApps}
             />
           </Box>
         )}
+
+        {/* Right - AI Sidebar */}
+        <AISidebar
+          getCanvasData={getCanvasData}
+          onApplyCanvasUpdate={handleAICanvasUpdate}
+        />
       </Box>
 
       {/* Node Context Menu */}
@@ -1931,6 +2226,22 @@ function WorkflowEditorInner() {
               ))}
             </Box>
           )}
+          <FormControl fullWidth size="small" sx={{ mt: 2 }}>
+            <InputLabel id="editor-run-agent-label">执行节点</InputLabel>
+            <Select
+              labelId="editor-run-agent-label"
+              label="执行节点"
+              value={selectedAgentId}
+              onChange={(e) => setSelectedAgentId(e.target.value)}
+            >
+              <MenuItem value="">自动选择（当前节点）</MenuItem>
+              {agents.map((agent) => (
+                <MenuItem key={agent.id} value={agent.id}>
+                  {agent.name} ({agent.host}:{agent.port})
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             确定要开始执行吗？
           </Typography>
@@ -1964,7 +2275,7 @@ function WorkflowEditorInner() {
                   border: '1px solid',
                   borderColor: 'divider',
                   transition: 'all 0.15s',
-                  '&:hover': { borderColor: 'primary.main', bgcolor: '#f5f3ff' },
+                  '&:hover': { borderColor: 'primary.main', bgcolor: isDark ? 'action.hover' : '#f5f3ff' },
                 }}
               >
                 <Box sx={{ color: 'primary.main' }}>{tpl.icon}</Box>

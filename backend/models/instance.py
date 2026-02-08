@@ -42,11 +42,15 @@ class WorkflowInstance(Base):
     # Trigger info
     triggered_by = Column(String(50), default="manual")  # manual, schedule, api
     schedule_id = Column(UUID(as_uuid=True), ForeignKey("schedules.id"), nullable=True)
+
+    # Agent
+    agent_id = Column(UUID(as_uuid=True), ForeignKey("agents.id"), nullable=True, index=True)
     
     # Relationships
     user = relationship("User", back_populates="instances")
     workflow = relationship("Workflow", back_populates="instances")
     logs = relationship("ExecutionLog", back_populates="instance", cascade="all, delete-orphan")
+    agent = relationship("Agent", back_populates="instances")
 
     def __repr__(self):
         return f"<WorkflowInstance {self.id} [{self.status}]>"

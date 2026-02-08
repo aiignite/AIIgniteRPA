@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -21,6 +21,9 @@ import {
   CircularProgress,
   Alert,
   Snackbar,
+  Select,
+  FormControl,
+  InputLabel,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -33,9 +36,20 @@ import {
   AccountTree as TreeIcon,
   FileDownload as ExportIcon,
   FileUpload as ImportIcon,
+  VideoFile as VideoIcon,
 } from '@mui/icons-material';
-import { workflowApi, instanceApi } from '../api';
+import { workflowApi, instanceApi, agentApi, Agent } from '../api';
+import { useTheme, alpha } from '@mui/material/styles';
 import dayjs from 'dayjs';
+
+interface Workflow {
+  id: string;
+  name: string;
+  description: string;
+  status: string;
+  node_count: number;
+  updated_at: string;
+}
 
 const statusChipProps: Record<string, { color: 'success' | 'warning' | 'default'; label: string }> = {
   active: { color: 'success', label: '活跃' },
@@ -45,9 +59,12 @@ const statusChipProps: Record<string, { color: 'success' | 'warning' | 'default'
 
 export default function Workflows() {
   const navigate = useNavigate();
-  const [workflows, setWorkflows] = useState<any[]>([]);
+  const theme = useTheme();
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deleteDialog, setDeleteDialog] = useState(false);
@@ -57,14 +74,28 @@ export default function Workflows() {
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
     open: false, message: '', severity: 'success',
   });
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [runDialogOpen, setRunDialogOpen] = useState(false);
+  const [runTargetId, setRunTargetId] = useState<string | null>(null);
+  const [selectedAgentId, setSelectedAgentId] = useState<string>('');
+  const [runSubmitting, setRunSubmitting] = useState(false);
+
+  // 搜索防抖
+  const handleSearchChange = useCallback((value: string) => {
+    setSearch(value);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      setDebouncedSearch(value);
+    }, 300);
+  }, []);
 
   useEffect(() => {
     loadWorkflows();
-  }, [search]);
+  }, [debouncedSearch]);
 
   const loadWorkflows = async () => {
     try {
-      const res = await workflowApi.list({ search: search || undefined });
+      const res = await workflowApi.list({ search: debouncedSearch || undefined });
       setWorkflows(res.data);
     } catch (err) {
       console.error(err);
@@ -105,11 +136,35 @@ export default function Workflows() {
   };
 
   const handleRun = async (id: string) => {
+    setRunTargetId(id);
+    setRunDialogOpen(true);
+    if (agents.length === 0) {
+      try {
+        const res = await agentApi.list();
+        setAgents(res.data || []);
+      } catch {
+        setAgents([]);
+      }
+    }
+  };
+
+  const handleConfirmRun = async () => {
+    if (!runTargetId) return;
+    setRunSubmitting(true);
     try {
-      await instanceApi.create({ workflow_id: id, triggered_by: 'manual' });
+      await instanceApi.create({
+        workflow_id: runTargetId,
+        triggered_by: 'manual',
+        agent_id: selectedAgentId || undefined,
+      });
+      setRunDialogOpen(false);
+      setSelectedAgentId('');
       navigate('/instances');
     } catch (err) {
       console.error(err);
+      setSnackbar({ open: true, message: '启动失败', severity: 'error' });
+    } finally {
+      setRunSubmitting(false);
     }
   };
 
@@ -185,6 +240,13 @@ export default function Workflows() {
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Button
             variant="outlined"
+            startIcon={<VideoIcon />}
+            onClick={() => navigate('/video-analyzer')}
+          >
+            录屏导入
+          </Button>
+          <Button
+            variant="outlined"
             startIcon={<ImportIcon />}
             onClick={handleImport}
           >
@@ -206,7 +268,7 @@ export default function Workflows() {
         placeholder="搜索流程..."
         size="small"
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
+        onChange={(e) => handleSearchChange(e.target.value)}
         InputProps={{
           startAdornment: (
             <InputAdornment position="start">
@@ -235,7 +297,7 @@ export default function Workflows() {
                     cursor: 'pointer',
                     transition: 'all 0.2s',
                     '&:hover': {
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                      boxShadow: 6,
                       transform: 'translateY(-2px)',
                     },
                   }}
@@ -246,13 +308,13 @@ export default function Workflows() {
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                         <Box
                           sx={{
-                            bgcolor: '#eef2ff',
+                            bgcolor: alpha(theme.palette.primary.main, 0.08),
                             p: 0.8,
                             borderRadius: 2,
                             display: 'flex',
                           }}
                         >
-                          <TreeIcon sx={{ color: '#6366f1', fontSize: 20 }} />
+                          <TreeIcon sx={{ color: theme.palette.primary.main, fontSize: 20 }} />
                         </Box>
                         <Typography variant="subtitle1" fontWeight={600} noWrap>
                           {wf.name}
@@ -398,6 +460,35 @@ export default function Workflows() {
           <Button onClick={() => setDeleteDialog(false)}>取消</Button>
           <Button onClick={handleDelete} color="error" variant="contained">
             删除
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Run Dialog */}
+      <Dialog open={runDialogOpen} onClose={() => setRunDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>运行流程</DialogTitle>
+        <DialogContent>
+          <FormControl fullWidth size="small" sx={{ mt: 1 }}>
+            <InputLabel id="workflow-run-agent-label">执行节点</InputLabel>
+            <Select
+              labelId="workflow-run-agent-label"
+              label="执行节点"
+              value={selectedAgentId}
+              onChange={(e) => setSelectedAgentId(e.target.value)}
+            >
+              <MenuItem value="">自动选择（当前节点）</MenuItem>
+              {agents.map((agent) => (
+                <MenuItem key={agent.id} value={agent.id}>
+                  {agent.name} ({agent.host}:{agent.port})
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRunDialogOpen(false)}>取消</Button>
+          <Button variant="contained" onClick={handleConfirmRun} disabled={runSubmitting}>
+            确认运行
           </Button>
         </DialogActions>
       </Dialog>

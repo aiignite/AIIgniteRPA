@@ -5,6 +5,8 @@ from .instance import WorkflowInstance
 from .schedule import Schedule
 from .log import ExecutionLog
 from .element import UIElement
+from .agent import Agent
+from .ai_config import AIModelConfig, AIAssistantConfig, AIChatSession, AIChatMessage
 
 __all__ = [
     "User",
@@ -13,4 +15,9 @@ __all__ = [
     "Schedule",
     "ExecutionLog",
     "UIElement",
+    "Agent",
+    "AIModelConfig",
+    "AIAssistantConfig",
+    "AIChatSession",
+    "AIChatMessage",
 ]

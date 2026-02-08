@@ -1,6 +1,7 @@
 """RPA Copilot - Main FastAPI Application."""
 import os
 import sys
+from contextlib import asynccontextmanager
 
 # Add backend directory to Python path
 sys.path.insert(0, os.path.dirname(__file__))
@@ -19,7 +20,25 @@ from api import (
     logs_router,
     screen_router,
     dashboard_router,
+    agents_router,
+    ai_chat_router,
+    system_router,
+    admin_router,
+    recorder_router,
 )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用生命周期管理（替代已弃用的 on_event）。"""
+    # startup
+    init_db()
+    from engine.scheduler import start_scheduler
+    start_scheduler()
+    print(f"🚀 {settings.APP_NAME} v{settings.APP_VERSION} started")
+    print(f"📖 API docs: http://localhost:3515/api/docs")
+    yield
+    # shutdown（可在此处清理资源）
 
 
 def create_app() -> FastAPI:
@@ -31,6 +50,7 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         redoc_url="/api/redoc",
         redirect_slashes=False,
+        lifespan=lifespan,
     )
 
     # CORS
@@ -57,13 +77,11 @@ def create_app() -> FastAPI:
     app.include_router(schedules_router)
     app.include_router(logs_router)
     app.include_router(screen_router)
-
-    @app.on_event("startup")
-    async def startup():
-        """Initialize on startup."""
-        init_db()
-        print(f"🚀 {settings.APP_NAME} v{settings.APP_VERSION} started")
-        print(f"📖 API docs: http://localhost:8000/api/docs")
+    app.include_router(agents_router)
+    app.include_router(ai_chat_router)
+    app.include_router(system_router)
+    app.include_router(admin_router)
+    app.include_router(recorder_router)
 
     @app.get("/api/health")
     def health_check():

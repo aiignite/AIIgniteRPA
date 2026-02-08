@@ -9,6 +9,7 @@ import threading
 from database import get_db, SessionLocal
 from models.instance import WorkflowInstance, InstanceStatus
 from models.workflow import Workflow
+from models.agent import Agent
 from models.user import User
 from auth import get_optional_user
 from schemas.instance import InstanceCreate, InstanceUpdate, InstanceResponse, InstanceListResponse
@@ -46,7 +47,10 @@ def list_instances(
     current_user: Optional[User] = Depends(get_optional_user)
 ):
     """List workflow instances."""
-    query = db.query(WorkflowInstance).options(joinedload(WorkflowInstance.workflow))
+    query = db.query(WorkflowInstance).options(
+        joinedload(WorkflowInstance.workflow),
+        joinedload(WorkflowInstance.agent),
+    )
     
     # 权限过滤: admin 看所有，普通用户只看自己的
     if current_user and not current_user.is_admin:
@@ -71,6 +75,8 @@ def list_instances(
             finished_at=inst.finished_at,
             created_at=inst.created_at,
             triggered_by=inst.triggered_by,
+            agent_id=inst.agent_id,
+            agent_name=inst.agent.name if inst.agent else "",
         )
         result.append(item)
     return result
@@ -80,7 +86,8 @@ def list_instances(
 def get_instance(instance_id: UUID, db: Session = Depends(get_db)):
     """Get a specific instance."""
     instance = db.query(WorkflowInstance).options(
-        joinedload(WorkflowInstance.workflow)
+        joinedload(WorkflowInstance.workflow),
+        joinedload(WorkflowInstance.agent),
     ).filter(WorkflowInstance.id == instance_id).first()
     
     if not instance:
@@ -100,6 +107,8 @@ def get_instance(instance_id: UUID, db: Session = Depends(get_db)):
         created_at=instance.created_at,
         triggered_by=instance.triggered_by,
         workflow_name=instance.workflow.name if instance.workflow else "",
+        agent_id=instance.agent_id,
+        agent_name=instance.agent.name if instance.agent else "",
     )
     return resp
 
@@ -111,6 +120,14 @@ def create_and_run_instance(data: InstanceCreate, db: Session = Depends(get_db),
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
     
+    agent = None
+    if data.agent_id:
+        agent = db.query(Agent).filter(Agent.id == data.agent_id).first()
+        if not agent:
+            raise HTTPException(status_code=404, detail="Agent 不存在")
+        if not agent.is_active:
+            raise HTTPException(status_code=400, detail="Agent 已禁用")
+
     # Create instance
     instance = WorkflowInstance(
         workflow_id=data.workflow_id,
@@ -118,6 +135,7 @@ def create_and_run_instance(data: InstanceCreate, db: Session = Depends(get_db),
         triggered_by=data.triggered_by,
         variables=data.variables,
         user_id=current_user.id if current_user else None,
+        agent_id=data.agent_id,
     )
     db.add(instance)
     db.commit()
@@ -145,6 +163,8 @@ def create_and_run_instance(data: InstanceCreate, db: Session = Depends(get_db),
         created_at=instance.created_at,
         triggered_by=instance.triggered_by,
         workflow_name=workflow.name,
+        agent_id=instance.agent_id,
+        agent_name=agent.name if agent else "",
     )
 
 

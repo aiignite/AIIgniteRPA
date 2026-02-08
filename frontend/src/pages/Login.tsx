@@ -119,7 +119,7 @@ export default function Login() {
           <Box sx={{ textAlign: 'center', mb: 3 }}>
             <Avatar
               sx={{
-                bgcolor: '#6366f1',
+                bgcolor: 'primary.main',
                 width: 56,
                 height: 56,
                 mx: 'auto',
