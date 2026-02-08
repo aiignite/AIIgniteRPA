@@ -80,6 +80,10 @@ export default function Workflows() {
   const [selectedAgentId, setSelectedAgentId] = useState<string>('');
   const [runSubmitting, setRunSubmitting] = useState(false);
 
+  // 状态筛选 & 排序
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<string>('updated');
+
   // 搜索防抖
   const handleSearchChange = useCallback((value: string) => {
     setSearch(value);
@@ -263,29 +267,69 @@ export default function Workflows() {
         </Box>
       </Box>
 
-      {/* Search */}
-      <TextField
-        placeholder="搜索流程..."
-        size="small"
-        value={search}
-        onChange={(e) => handleSearchChange(e.target.value)}
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start">
-              <SearchIcon color="action" />
-            </InputAdornment>
-          ),
-        }}
-        sx={{ mb: 3, width: 320 }}
-      />
+      {/* 搜索 + 筛选 + 排序 */}
+      <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: 'wrap', alignItems: 'center' }}>
+        <TextField
+          placeholder="搜索流程..."
+          size="small"
+          value={search}
+          onChange={(e) => handleSearchChange(e.target.value)}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon color="action" />
+              </InputAdornment>
+            ),
+          }}
+          sx={{ width: 280 }}
+        />
+        <Box sx={{ display: 'flex', gap: 0.5 }}>
+          {[
+            { key: 'all', label: '全部' },
+            { key: 'active', label: '活跃' },
+            { key: 'draft', label: '草稿' },
+            { key: 'archived', label: '归档' },
+          ].map(({ key, label }) => (
+            <Chip
+              key={key}
+              label={label}
+              size="small"
+              variant={statusFilter === key ? 'filled' : 'outlined'}
+              color={statusFilter === key ? 'primary' : 'default'}
+              onClick={() => setStatusFilter(key)}
+              sx={{ fontWeight: statusFilter === key ? 600 : 400 }}
+            />
+          ))}
+        </Box>
+        <FormControl size="small" sx={{ minWidth: 140 }}>
+          <InputLabel>排序方式</InputLabel>
+          <Select value={sortBy} label="排序方式" onChange={(e) => setSortBy(e.target.value)}>
+            <MenuItem value="updated">最近更新</MenuItem>
+            <MenuItem value="name">名称 A-Z</MenuItem>
+            <MenuItem value="nodes">节点数</MenuItem>
+          </Select>
+        </FormControl>
+      </Box>
 
       {loading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', mt: 10 }}>
           <CircularProgress />
         </Box>
       ) : (
+        (() => {
+          // 筛选
+          let filtered = statusFilter === 'all'
+            ? workflows
+            : workflows.filter((wf) => wf.status === statusFilter);
+          // 排序
+          filtered = [...filtered].sort((a, b) => {
+            if (sortBy === 'name') return a.name.localeCompare(b.name);
+            if (sortBy === 'nodes') return b.node_count - a.node_count;
+            return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+          });
+          return (
         <Grid container spacing={2.5}>
-          {workflows.map((wf) => {
+          {filtered.map((wf) => {
             const chip = statusChipProps[wf.status] || statusChipProps.draft;
             return (
               <Grid item xs={12} sm={6} md={4} key={wf.id}>
@@ -376,27 +420,31 @@ export default function Workflows() {
               </Grid>
             );
           })}
-          {workflows.length === 0 && (
+          {filtered.length === 0 && (
             <Grid item xs={12}>
               <Box sx={{ textAlign: 'center', py: 8 }}>
                 <TreeIcon sx={{ fontSize: 64, color: 'text.disabled', mb: 2 }} />
                 <Typography variant="h6" color="text.secondary">
-                  暂无流程
+                  {statusFilter === 'all' ? '暂无流程' : `暂无${statusFilter === 'active' ? '活跃' : statusFilter === 'draft' ? '草稿' : '归档'}流程`}
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  点击上方按钮创建你的第一个自动化流程
+                  {statusFilter === 'all' ? '点击上方按钮创建你的第一个自动化流程' : '切换筛选条件查看其他流程'}
                 </Typography>
-                <Button
-                  variant="contained"
-                  startIcon={<AddIcon />}
-                  onClick={() => setCreateDialog(true)}
-                >
-                  新建流程
-                </Button>
+                {statusFilter === 'all' && (
+                  <Button
+                    variant="contained"
+                    startIcon={<AddIcon />}
+                    onClick={() => setCreateDialog(true)}
+                  >
+                    新建流程
+                  </Button>
+                )}
               </Box>
             </Grid>
           )}
         </Grid>
+          );
+        })()
       )}
 
       {/* Context Menu */}

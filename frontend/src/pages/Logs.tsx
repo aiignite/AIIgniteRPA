@@ -15,6 +15,7 @@ import {
   KeyboardArrowDown as ExpandIcon,
   KeyboardArrowUp as CollapseIcon,
   InboxOutlined as EmptyIcon,
+  FileDownload as DownloadIcon,
 } from '@mui/icons-material';
 import { logApi } from '../api';
 import dayjs from 'dayjs';
@@ -248,6 +249,30 @@ export default function Logs() {
     fetchData();
   };
 
+  /** 导出当前筛选后的日志为 CSV */
+  const handleExportCsv = () => {
+    if (logs.length === 0) return;
+    const header = ['时间', '级别', '消息', '节点', '动作类型', '耗时(ms)', '实例ID'];
+    const escape = (s: string) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+    const rows = logs.map((l) => [
+      dayjs(l.timestamp).format('YYYY-MM-DD HH:mm:ss'),
+      l.level,
+      escape(l.message),
+      l.node_name || '',
+      l.action_type || '',
+      l.duration_ms > 0 ? String(l.duration_ms) : '',
+      l.instance_id,
+    ].join(','));
+    const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rpa-logs-${dayjs().format('YYYYMMDD-HHmmss')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleLevelChange = (e: SelectChangeEvent) => {
     setLevel(e.target.value);
   };
@@ -273,11 +298,24 @@ export default function Logs() {
             查看流程执行的详细日志记录
           </Typography>
         </Box>
-        <Tooltip title="刷新">
-          <IconButton onClick={handleRefresh} color="primary">
-            <RefreshIcon />
-          </IconButton>
-        </Tooltip>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          <Tooltip title="导出 CSV">
+            <span>
+              <IconButton
+                onClick={handleExportCsv}
+                color="primary"
+                disabled={logs.length === 0}
+              >
+                <DownloadIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="刷新">
+            <IconButton onClick={handleRefresh} color="primary">
+              <RefreshIcon />
+            </IconButton>
+          </Tooltip>
+        </Box>
       </Box>
 
       {/* 统计卡片 */}
