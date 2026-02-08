@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 # Add backend directory to Python path
 sys.path.insert(0, os.path.dirname(__file__))
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -66,6 +66,23 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # 请求性能日志中间件 — 慢请求 (>500ms) 以警告级别输出
+    import logging
+    _logger = logging.getLogger("rpa.perf")
+
+    @app.middleware("http")
+    async def log_request_time(request: Request, call_next):
+        import time as _t
+        start = _t.perf_counter()
+        response = await call_next(request)
+        elapsed_ms = (_t.perf_counter() - start) * 1000
+        if elapsed_ms > 500:
+            _logger.warning(
+                "SLOW %s %s %.0fms (status=%d)",
+                request.method, request.url.path, elapsed_ms, response.status_code,
+            )
+        return response
 
     # Mount static files for screenshots/templates
     app.mount(
