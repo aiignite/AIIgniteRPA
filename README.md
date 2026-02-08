@@ -1,6 +1,6 @@
-# RPA Copilot 🤖
+# AI Ignite RPA 🔥
 
-智能流程自动化 (Robotic Process Automation) 系统，提供可视化的流程编排、定时执行、屏幕元素识别等能力。
+智能流程自动化 (Robotic Process Automation) 系统，提供可视化的流程编排、AI 助手、定时执行、屏幕元素识别等能力。
 
 ## 功能特性
 
@@ -13,8 +13,10 @@
 - **执行日志** - 多级别日志查询、时间范围筛选、自动刷新、可展开详情
 - **元素库** - 屏幕截图、元素识别、元素管理、图像浏览器
 - **录屏解析** - 录制操作视频、AI 解析为 RPA 工作流、亮暗主题适配
+- **AI 助手** - 智能对话、工作流设计建议、流程优化、调试辅助
+- **命令面板** - 全局快捷键 (Ctrl/Cmd+K)、快速导航、功能搜索
 - **用户认证** - 登录/注册、JWT 令牌、管理员权限
-- **系统设置** - 执行引擎参数、用户管理、明暗主题切换
+- **系统设置** - 执行引擎参数、用户管理、明暗主题切换、紧凑侧边栏模式
 
 ### 分布式执行
 - **Agent 客户端** - 独立部署到 Windows/macOS/Linux，自动注册到中控
@@ -84,10 +86,10 @@
 2. **配置数据库**
    ```bash
    # 创建数据库
-   createdb -U postgres rpa_copilot
+   createdb -U postgres aiignite_rpa
 
    # 编辑 backend/.env，修改数据库连接信息
-   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/rpa_copilot
+   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/aiignite_rpa
    ```
 
 ### 一键启动
@@ -122,13 +124,16 @@ npm run dev
 ├── backend/                      # FastAPI 后端
 │   ├── api/                      # API 路由
 │   │   ├── __init__.py
+│   │   ├── admin.py              # 管理员 API
 │   │   ├── agents.py             # Agent 管理 API
+│   │   ├── ai_chat.py            # AI 聊天助手 API
 │   │   ├── dashboard.py          # 仪表盘 API
 │   │   ├── instances.py          # 运行实例 API
 │   │   ├── logs.py               # 日志 API
 │   │   ├── recorder.py           # 录屏 API
 │   │   ├── schedules.py          # 定时任务 API
 │   │   ├── screen.py             # 屏幕操作 API
+│   │   ├── system.py             # 系统 API
 │   │   ├── users.py              # 用户认证 API
 │   │   └── workflows.py          # 流程管理 API
 │   ├── engine/                   # RPA 执行引擎
@@ -164,11 +169,15 @@ npm run dev
 │   │   ├── api/                  # API 调用层
 │   │   │   └── index.ts
 │   │   ├── components/           # 公共组件
-│   │   │   ├── CaptureOverlay.tsx       # 屏幕捕获遮罩
+│   │   │   ├── AISidebar.tsx           # AI 聊天侧边栏
+│   │   │   ├── CaptureOverlay.tsx      # 屏幕捕获遮罩
+│   │   │   ├── CommandPalette.tsx      # 命令面板
 │   │   │   ├── CronPicker.tsx          # Cron 表达式选择器
+│   │   │   ├── ErrorBoundary.tsx       # 错误边界
 │   │   │   ├── ImageBrowser.tsx        # 图像浏览器
 │   │   │   ├── Layout.tsx              # 主布局
-│   │   │   └── WorkflowScreenshots.tsx  # 流程截图
+│   │   │   ├── ShortcutHelp.tsx        # 快捷键帮助
+│   │   │   └── WorkflowScreenshots.tsx # 流程截图
 │   │   ├── pages/                # 页面组件
 │   │   │   ├── Agents.tsx              # 执行节点管理
 │   │   │   ├── Dashboard.tsx           # 仪表盘
@@ -243,11 +252,16 @@ npm run dev
 | | `DELETE /api/agents/{id}` | 删除节点 |
 | | `POST /api/agents/{id}/check` | 连通性检测 |
 | | `GET /api/agents/download/package` | 下载安装包 |
+| **AI 助手** | `POST /api/ai/chat` | AI 对话 |
+| | `POST /api/ai/stream` | AI 流式对话 |
+| **管理员** | `GET /api/admin/users` | 用户列表 |
+| | `POST /api/admin/users/{id}/toggle` | 启停用户 |
+| | `DELETE /api/admin/users/{id}` | 删除用户 |
+| **系统** | `GET /api/actions` | 可用动作列表 |
+| | `GET /api/health` | 健康检查 |
 | **批量** | `POST /api/instances/batch-delete` | 批量删除实例 |
 | **回调** | `POST /api/instances/{id}/agent-callback` | Agent 回调 |
 | **录屏** | `POST /api/recorder/analyze` | AI 解析录屏 |
-| **系统** | `GET /api/health` | 健康检查 |
-| | `GET /api/actions` | 可用动作列表 |
 
 ## 开发
 
