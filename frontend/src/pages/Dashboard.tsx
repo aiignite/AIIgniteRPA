@@ -103,6 +103,14 @@ export default function Dashboard() {
     loadData();
   }, []);
 
+  // 当有运行中实例时，每 5 秒自动刷新仪表盘
+  useEffect(() => {
+    const hasRunning = (stats?.instances.running ?? 0) > 0;
+    if (!hasRunning) return;
+    const timer = setInterval(() => { loadData(); }, 5000);
+    return () => clearInterval(timer);
+  }, [stats?.instances.running]);
+
   const loadData = async () => {
     setError(null);
     try {

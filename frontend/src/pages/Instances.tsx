@@ -146,6 +146,18 @@ export default function Instances() {
     fetchInstances();
   }, [fetchInstances]);
 
+  // 当有运行中/待执行的实例时，每 3 秒自动刷新
+  useEffect(() => {
+    const hasActive = instances.some((i) => i.status === 'running' || i.status === 'pending');
+    if (!hasActive) return;
+    const timer = setInterval(() => {
+      instanceApi.list().then((res) => {
+        setInstances(res.data?.data ?? res.data ?? []);
+      }).catch(() => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [instances]);
+
   /* ---- 工具函数 ---- */
   const showSnackbar = (message: string, severity: 'success' | 'error' | 'info') => {
     setSnackbar({ open: true, message, severity });
