@@ -43,6 +43,24 @@ import {
 } from '@mui/icons-material';
 import { instanceApi, logApi } from '../api';
 import dayjs from 'dayjs';
+import duration from 'dayjs/plugin/duration';
+
+dayjs.extend(duration);
+
+/* ------------------------------------------------------------------ */
+/*  工具函数                                                           */
+/* ------------------------------------------------------------------ */
+
+/** 格式化执行耗时 */
+function formatDuration(startedAt: string | null, finishedAt: string | null): string {
+  if (!startedAt) return '-';
+  const start = dayjs(startedAt);
+  const end = finishedAt ? dayjs(finishedAt) : dayjs();
+  const diff = end.diff(start, 'second');
+  if (diff < 60) return `${diff}s`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ${diff % 60}s`;
+  return `${Math.floor(diff / 3600)}h ${Math.floor((diff % 3600) / 60)}m`;
+}
 
 /* ------------------------------------------------------------------ */
 /*  类型定义                                                           */
@@ -343,6 +361,7 @@ export default function Instances() {
               <TableCell sx={{ minWidth: 180 }}>进度</TableCell>
               <TableCell>触发方式</TableCell>
               <TableCell>开始时间</TableCell>
+              <TableCell>耗时</TableCell>
               <TableCell align="right">操作</TableCell>
             </TableRow>
           </TableHead>
@@ -354,7 +373,7 @@ export default function Instances() {
               if (!loading && filtered.length === 0) {
                 return (
                   <TableRow>
-                    <TableCell colSpan={8}>
+                    <TableCell colSpan={9}>
                       <Box
                         sx={{
                           display: 'flex',
@@ -440,6 +459,13 @@ export default function Instances() {
                       {inst.started_at
                         ? dayjs(inst.started_at).format('YYYY-MM-DD HH:mm:ss')
                         : '-'}
+                    </Typography>
+                  </TableCell>
+
+                  {/* 耗时 */}
+                  <TableCell>
+                    <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+                      {formatDuration(inst.started_at, inst.finished_at)}
                     </Typography>
                   </TableCell>
 

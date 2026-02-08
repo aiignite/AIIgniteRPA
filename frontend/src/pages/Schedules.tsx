@@ -351,7 +351,26 @@ export default function Schedules() {
                       onChange={() => handleToggle(schedule.id)}
                     />
                   </TableCell>
-                  <TableCell>{formatTime(schedule.next_run_at)}</TableCell>
+                  <TableCell>
+                    {schedule.next_run_at ? (
+                      <Box>
+                        <Typography variant="body2">
+                          {dayjs(schedule.next_run_at).format('MM-DD HH:mm:ss')}
+                        </Typography>
+                        {schedule.is_active && dayjs(schedule.next_run_at).isAfter(dayjs()) && (
+                          <Typography variant="caption" color="primary">
+                            {(() => {
+                              const diff = dayjs(schedule.next_run_at).diff(dayjs(), 'second');
+                              if (diff < 60) return `${diff}s 后`;
+                              if (diff < 3600) return `${Math.floor(diff / 60)}m 后`;
+                              if (diff < 86400) return `${Math.floor(diff / 3600)}h ${Math.floor((diff % 3600) / 60)}m 后`;
+                              return `${Math.floor(diff / 86400)}d 后`;
+                            })()}
+                          </Typography>
+                        )}
+                      </Box>
+                    ) : '-'}
+                  </TableCell>
                   <TableCell>{formatTime(schedule.last_run_at)}</TableCell>
                   <TableCell align="center">
                     <Tooltip title="编辑">
