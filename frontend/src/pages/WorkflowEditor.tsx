@@ -795,7 +795,7 @@ function PropertyPanel({
             {data.params?.image_data && (
               <Box
                 sx={{
-                  mb: 1.5, p: 1, bgcolor: 'grey.50', borderRadius: 1,
+                  mb: 1.5, p: 1, bgcolor: 'action.hover', borderRadius: 1,
                   border: '1px solid', borderColor: 'divider', textAlign: 'center',
                 }}
               >
@@ -894,7 +894,7 @@ function PropertyPanel({
             {data.params?.image_data && (
               <Box
                 sx={{
-                  mb: 1.5, p: 1, bgcolor: 'grey.50', borderRadius: 1,
+                  mb: 1.5, p: 1, bgcolor: 'action.hover', borderRadius: 1,
                   border: '1px solid', borderColor: 'divider', textAlign: 'center',
                 }}
               >

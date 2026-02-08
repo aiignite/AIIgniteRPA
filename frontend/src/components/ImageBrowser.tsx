@@ -145,7 +145,7 @@ export default function ImageBrowser({ open, onSelect, onClose }: ImageBrowserPr
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        bgcolor: 'grey.100',
+                        bgcolor: 'action.hover',
                         overflow: 'hidden',
                       }}
                     >
