@@ -149,12 +149,44 @@ def _check_schedules():
         db.close()
 
 
+def _cleanup_stale_instances():
+    """清理超时卡住的实例：超过 30 分钟仍为 running/pending 的实例标记为 failed。"""
+    db = SessionLocal()
+    try:
+        cutoff = datetime.utcnow() - timedelta(minutes=30)
+        stale = db.query(WorkflowInstance).filter(
+            WorkflowInstance.status.in_([InstanceStatus.RUNNING.value, InstanceStatus.PENDING.value]),
+            WorkflowInstance.created_at < cutoff,
+        ).all()
+        for inst in stale:
+            inst.status = InstanceStatus.FAILED.value
+            inst.error_message = "执行超时（超过 30 分钟无响应），已自动终止"
+            inst.finished_at = datetime.utcnow()
+            logger.warning(f"超时清理实例 {inst.id}，原状态 {inst.status}")
+        if stale:
+            db.commit()
+            logger.info(f"共清理 {len(stale)} 个超时实例")
+    except Exception as e:
+        logger.error(f"清理超时实例出错: {e}")
+    finally:
+        db.close()
+
+
+_cleanup_counter = 0
+
+
 def _scheduler_loop():
     """调度器主循环。"""
+    global _cleanup_counter
     logger.info("📅 计划任务调度器已启动")
     while True:
         try:
             _check_schedules()
+            # 每 60 次循环（约 5 分钟）执行一次超时清理
+            _cleanup_counter += 1
+            if _cleanup_counter >= 60:
+                _cleanup_stale_instances()
+                _cleanup_counter = 0
         except Exception as e:
             logger.error(f"调度器循环异常: {e}")
         time.sleep(CHECK_INTERVAL)

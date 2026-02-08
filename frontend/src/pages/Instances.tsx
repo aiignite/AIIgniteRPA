@@ -110,6 +110,7 @@ export default function Instances() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(25);
+  const [statusFilter, setStatusFilter] = useState<string>('all');
 
   // 日志对话框
   const [logDialogOpen, setLogDialogOpen] = useState(false);
@@ -226,6 +227,28 @@ export default function Instances() {
         </Tooltip>
       </Box>
 
+      {/* 状态筛选 */}
+      <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
+        {[
+          { key: 'all', label: '全部' },
+          { key: 'running', label: '运行中', color: 'info' as const },
+          { key: 'completed', label: '已完成', color: 'success' as const },
+          { key: 'failed', label: '失败', color: 'error' as const },
+          { key: 'pending', label: '等待中', color: 'warning' as const },
+          { key: 'cancelled', label: '已取消', color: 'default' as const },
+        ].map((f) => (
+          <Chip
+            key={f.key}
+            label={f.label}
+            color={statusFilter === f.key ? (f.color || 'primary') : 'default'}
+            variant={statusFilter === f.key ? 'filled' : 'outlined'}
+            onClick={() => { setStatusFilter(f.key); setPage(0); }}
+            clickable
+            size="small"
+          />
+        ))}
+      </Box>
+
       {/* 表格 */}
       <TableContainer component={Paper} variant="outlined">
         <Table>
@@ -241,25 +264,32 @@ export default function Instances() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {!loading && instances.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7}>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      py: 6,
-                    }}
-                  >
-                    <EmptyIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
-                    <Typography color="text.secondary">暂无运行实例</Typography>
-                  </Box>
-                </TableCell>
-              </TableRow>
-            )}
-
-            {instances.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage).map((inst) => {
+            {(() => {
+              const filtered = statusFilter === 'all'
+                ? instances
+                : instances.filter((i) => i.status === statusFilter);
+              if (!loading && filtered.length === 0) {
+                return (
+                  <TableRow>
+                    <TableCell colSpan={7}>
+                      <Box
+                        sx={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          py: 6,
+                        }}
+                      >
+                        <EmptyIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
+                        <Typography color="text.secondary">
+                          {statusFilter === 'all' ? '暂无运行实例' : `暂无${STATUS_MAP[statusFilter]?.label || ''}实例`}
+                        </Typography>
+                      </Box>
+                    </TableCell>
+                  </TableRow>
+                );
+              }
+              return filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage).map((inst) => {
               const statusCfg = STATUS_MAP[inst.status] ?? {
                 color: 'default' as ChipColor,
                 label: inst.status,
@@ -329,7 +359,7 @@ export default function Instances() {
                         <ViewIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
-                    {inst.status === 'running' && (
+                    {(inst.status === 'running' || inst.status === 'pending') && (
                       <Tooltip title="停止">
                         <IconButton
                           size="small"
@@ -352,22 +382,28 @@ export default function Instances() {
                   </TableCell>
                 </TableRow>
               );
-            })}
+            });
+            })()}
           </TableBody>
         </Table>
-        {instances.length > 0 && (
-          <TablePagination
-            component="div"
-            count={instances.length}
-            page={page}
-            onPageChange={(_, p) => setPage(p)}
-            rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={(e) => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
+        {(() => {
+          const filtered = statusFilter === 'all'
+            ? instances
+            : instances.filter((i) => i.status === statusFilter);
+          return filtered.length > 0 ? (
+            <TablePagination
+              component="div"
+              count={filtered.length}
+              page={page}
+              onPageChange={(_, p) => setPage(p)}
+              rowsPerPage={rowsPerPage}
+              onRowsPerPageChange={(e) => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
             rowsPerPageOptions={[10, 25, 50]}
             labelRowsPerPage="每页行数"
             labelDisplayedRows={({ from, to, count }) => `${from}–${to} / 共 ${count}`}
           />
-        )}
+          ) : null;
+        })()}
       </TableContainer>
 
       {/* ---- 日志对话框 ---- */}
