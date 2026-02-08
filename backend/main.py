@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from config import settings
 from database import init_db
+from sqlalchemy import text
 from api import (
     users_router,
     workflows_router,
@@ -39,6 +40,10 @@ async def lifespan(app: FastAPI):
     print(f"📖 API docs: http://localhost:3515/api/docs")
     yield
     # shutdown（可在此处清理资源）
+
+
+import time as _time_mod
+_start_time = _time_mod.time()
 
 
 def create_app() -> FastAPI:
@@ -85,10 +90,23 @@ def create_app() -> FastAPI:
 
     @app.get("/api/health")
     def health_check():
+        """增强版健康检查：含数据库连通性和运行时信息。"""
+        import time
+        from database import SessionLocal
+        db_ok = False
+        try:
+            db = SessionLocal()
+            db.execute(text("SELECT 1"))
+            db.close()
+            db_ok = True
+        except Exception:
+            pass
         return {
-            "status": "healthy",
+            "status": "healthy" if db_ok else "degraded",
             "app": settings.APP_NAME,
             "version": settings.APP_VERSION,
+            "database": "connected" if db_ok else "disconnected",
+            "uptime_seconds": int(time.time() - _start_time),
         }
 
     @app.get("/api/actions")
