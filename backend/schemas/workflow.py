@@ -51,6 +51,7 @@ class WorkflowListResponse(BaseModel):
     is_public: bool = False
     tags: List[str]
     node_count: int = 0
+    run_count: int = 0
     owner_name: str = ""
     created_at: datetime
     updated_at: datetime

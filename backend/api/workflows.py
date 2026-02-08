@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import or_, func
 from typing import List, Optional
 from uuid import UUID
 from urllib.parse import quote
@@ -11,6 +11,7 @@ from datetime import datetime
 
 from database import get_db
 from models.workflow import Workflow
+from models.instance import WorkflowInstance
 from models.user import User
 from schemas.workflow import WorkflowCreate, WorkflowUpdate, WorkflowResponse, WorkflowListResponse
 from auth import get_optional_user, get_current_user
@@ -60,6 +61,18 @@ def list_workflows(
     
     workflows = query.order_by(Workflow.updated_at.desc()).offset(skip).limit(limit).all()
     
+    # 批量查询每个流程的执行次数
+    wf_ids = [wf.id for wf in workflows]
+    run_counts: dict = {}
+    if wf_ids:
+        counts = (
+            db.query(WorkflowInstance.workflow_id, func.count(WorkflowInstance.id))
+            .filter(WorkflowInstance.workflow_id.in_(wf_ids))
+            .group_by(WorkflowInstance.workflow_id)
+            .all()
+        )
+        run_counts = {wid: cnt for wid, cnt in counts}
+
     result = []
     for wf in workflows:
         owner_name = ""
@@ -73,6 +86,7 @@ def list_workflows(
             is_public=wf.is_public or False,
             tags=wf.tags or [],
             node_count=len(wf.nodes_data) if wf.nodes_data else 0,
+            run_count=run_counts.get(wf.id, 0),
             owner_name=owner_name,
             created_at=wf.created_at,
             updated_at=wf.updated_at,

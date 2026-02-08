@@ -48,6 +48,7 @@ interface Workflow {
   description: string;
   status: string;
   node_count: number;
+  run_count: number;
   updated_at: string;
 }
 
@@ -307,6 +308,7 @@ export default function Workflows() {
             <MenuItem value="updated">最近更新</MenuItem>
             <MenuItem value="name">名称 A-Z</MenuItem>
             <MenuItem value="nodes">节点数</MenuItem>
+            <MenuItem value="runs">执行次数</MenuItem>
           </Select>
         </FormControl>
       </Box>
@@ -325,6 +327,7 @@ export default function Workflows() {
           filtered = [...filtered].sort((a, b) => {
             if (sortBy === 'name') return a.name.localeCompare(b.name);
             if (sortBy === 'nodes') return b.node_count - a.node_count;
+            if (sortBy === 'runs') return (b.run_count || 0) - (a.run_count || 0);
             return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
           });
           return (
@@ -389,6 +392,14 @@ export default function Workflows() {
                         size="small"
                         variant="outlined"
                       />
+                      {(wf.run_count || 0) > 0 && (
+                        <Chip
+                          label={`执行 ${wf.run_count} 次`}
+                          size="small"
+                          variant="outlined"
+                          color="info"
+                        />
+                      )}
                     </Box>
                   </CardContent>
                   <CardActions sx={{ px: 2, pb: 2 }}>
