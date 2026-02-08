@@ -12,7 +12,9 @@ from models.instance import WorkflowInstance
 from models.schedule import Schedule
 from models.log import ExecutionLog
 from models.user import User
+from models.agent import Agent
 from auth import get_optional_user
+from config import settings
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -122,6 +124,14 @@ def get_dashboard_stats(
             "failed": entry["failed"],
         })
 
+    # Agent counts
+    total_agents = db.query(Agent).filter(Agent.is_active == True).count()
+    heartbeat_cutoff = now - timedelta(seconds=settings.AGENT_HEARTBEAT_TIMEOUT)
+    online_agents = db.query(Agent).filter(
+        Agent.is_active == True,
+        Agent.last_heartbeat >= heartbeat_cutoff,
+    ).count()
+
     return {
         "workflows": {
             "total": total_workflows,
@@ -136,6 +146,10 @@ def get_dashboard_stats(
         "schedules": {
             "total": total_schedules,
             "active": active_schedules,
+        },
+        "agents": {
+            "total": total_agents,
+            "online": online_agents,
         },
         "errors_today": errors_today,
         "daily_stats": daily_stats,

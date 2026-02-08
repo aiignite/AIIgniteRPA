@@ -29,6 +29,7 @@ import {
   Error as ErrorIcon,
   CheckCircle as SuccessIcon,
   TrendingUp as TrendingIcon,
+  Dns as AgentIcon,
   Add as AddIcon,
   ArrowForward as ArrowIcon,
   Refresh as RefreshIcon,
@@ -50,6 +51,7 @@ interface DashboardStats {
   workflows: { total: number; active: number };
   instances: { total: number; running: number; today: number; success_rate: number };
   schedules: { total: number; active: number };
+  agents?: { total: number; online: number };
   errors_today: number;
   daily_stats: Array<{ date: string; total: number; success: number; failed: number }>;
 }
@@ -157,6 +159,15 @@ export default function Dashboard() {
       link: '/instances',
     },
     {
+      title: '在线节点',
+      value: stats?.agents?.online ?? 0,
+      subtitle: `共 ${stats?.agents?.total ?? 0} 个`,
+      icon: <AgentIcon />,
+      color: theme.palette.info.main,
+      bg: alpha(theme.palette.info.main, 0.08),
+      link: '/agents',
+    },
+    {
       title: '今日错误',
       value: stats?.errors_today ?? 0,
       subtitle: `${stats?.schedules.active ?? 0} 个活跃计划`,
@@ -208,7 +219,7 @@ export default function Dashboard() {
       {/* Stat Cards */}
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         {statCards.map((card) => (
-          <Grid item xs={12} sm={6} md={3} key={card.title}>
+          <Grid item xs={12} sm={6} md={2.4} key={card.title}>
             <Card
               sx={{
                 height: '100%',
@@ -282,6 +293,14 @@ export default function Dashboard() {
               icon={<ErrorIcon />}
               label="查看错误日志"
               onClick={() => navigate('/logs')}
+              variant="outlined"
+              clickable
+              sx={{ fontWeight: 500 }}
+            />
+            <Chip
+              icon={<AgentIcon />}
+              label="管理执行节点"
+              onClick={() => navigate('/agents')}
               variant="outlined"
               clickable
               sx={{ fontWeight: 500 }}
