@@ -48,6 +48,7 @@ const Elements = lazy(() => import('./pages/Elements'));
 const VideoAnalyzer = lazy(() => import('./pages/VideoAnalyzer'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Agents = lazy(() => import('./pages/Agents'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 const PageLoader = () => (
   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
@@ -86,6 +87,7 @@ const router = createBrowserRouter(
         { path: 'elements', element: <Elements /> },
         { path: 'video-analyzer', element: <VideoAnalyzer /> },
         { path: 'settings', element: <Settings /> },
+        { path: '*', element: <NotFound /> },
       ],
     },
   ],

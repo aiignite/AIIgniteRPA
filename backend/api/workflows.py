@@ -275,3 +275,39 @@ def import_workflow(file_data: dict, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(workflow)
     return workflow
+
+
+@router.get("/{workflow_id}/stats")
+def get_workflow_stats(workflow_id: UUID, db: Session = Depends(get_db)):
+    """获取流程统计数据：执行次数、成功率、平均耗时等。"""
+    workflow = db.query(Workflow).filter(Workflow.id == workflow_id).first()
+    if not workflow:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    instances = (
+        db.query(WorkflowInstance)
+        .filter(WorkflowInstance.workflow_id == workflow_id)
+        .all()
+    )
+    total = len(instances)
+    completed = sum(1 for i in instances if i.status == "completed")
+    failed = sum(1 for i in instances if i.status == "failed")
+    running = sum(1 for i in instances if i.status == "running")
+
+    # 平均耗时（仅已完成的）
+    durations = []
+    for i in instances:
+        if i.started_at and i.finished_at:
+            durations.append((i.finished_at - i.started_at).total_seconds())
+    avg_duration = round(sum(durations) / len(durations), 1) if durations else 0
+
+    return {
+        "workflow_id": str(workflow_id),
+        "total_runs": total,
+        "completed": completed,
+        "failed": failed,
+        "running": running,
+        "success_rate": round(completed / total * 100, 1) if total > 0 else 0,
+        "avg_duration_seconds": avg_duration,
+        "node_count": len(workflow.nodes_data) if workflow.nodes_data else 0,
+    }

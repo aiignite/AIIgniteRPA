@@ -75,6 +75,7 @@ export const workflowApi = {
   update: (id: string, data: any) => api.put(`/workflows/${id}`, data),
   delete: (id: string) => api.delete(`/workflows/${id}`),
   duplicate: (id: string) => api.post(`/workflows/${id}/duplicate`),
+  stats: (id: string) => api.get(`/workflows/${id}/stats`),
   exportWorkflow: (id: string) => api.get(`/workflows/${id}/export`),
   importWorkflow: (data: any) => api.post('/workflows/import', data),
 };
