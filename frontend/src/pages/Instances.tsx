@@ -25,11 +25,13 @@ import {
   ListItemIcon,
   ListItemText,
   TablePagination,
+  Checkbox,
 } from '@mui/material';
 import {
   Refresh as RefreshIcon,
   Visibility as ViewIcon,
   Delete as DeleteIcon,
+  DeleteSweep as DeleteSweepIcon,
   Stop as StopIcon,
   InboxOutlined as EmptyIcon,
   Info as InfoIcon,
@@ -121,6 +123,7 @@ export default function Instances() {
   // 删除确认对话框
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Instance | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   // 通知
   const [snackbar, setSnackbar] = useState<{
@@ -209,6 +212,44 @@ export default function Instances() {
     }
   };
 
+  /* ---- 批量删除 ---- */
+  const handleBatchDelete = async () => {
+    if (selected.size === 0) return;
+    try {
+      await instanceApi.batchDelete(Array.from(selected));
+      showSnackbar(`已删除 ${selected.size} 个实例`, 'success');
+      setSelected(new Set());
+      fetchInstances();
+    } catch {
+      showSnackbar('批量删除失败', 'error');
+    }
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    const filtered = statusFilter === 'all'
+      ? instances
+      : instances.filter((i) => i.status === statusFilter);
+    const pageItems = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+    const allSelected = pageItems.every((i) => selected.has(i.id));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      pageItems.forEach((i) => {
+        if (allSelected) next.delete(i.id);
+        else next.add(i.id);
+      });
+      return next;
+    });
+  };
+
   /* ---- 渲染 ---- */
   return (
     <Box>
@@ -232,11 +273,24 @@ export default function Instances() {
             查看和管理流程执行实例
           </Typography>
         </Box>
-        <Tooltip title="刷新">
-          <IconButton onClick={fetchInstances} color="primary">
-            <RefreshIcon />
-          </IconButton>
-        </Tooltip>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          {selected.size > 0 && (
+            <Button
+              size="small"
+              color="error"
+              variant="outlined"
+              startIcon={<DeleteSweepIcon />}
+              onClick={handleBatchDelete}
+            >
+              删除选中 ({selected.size})
+            </Button>
+          )}
+          <Tooltip title="刷新">
+            <IconButton onClick={fetchInstances} color="primary">
+              <RefreshIcon />
+            </IconButton>
+          </Tooltip>
+        </Box>
       </Box>
 
       {/* 状态筛选 */}
@@ -266,6 +320,19 @@ export default function Instances() {
         <Table>
           <TableHead>
             <TableRow>
+              <TableCell padding="checkbox">
+                <Checkbox
+                  size="small"
+                  onChange={toggleSelectAll}
+                  checked={(() => {
+                    const filtered = statusFilter === 'all'
+                      ? instances
+                      : instances.filter((i) => i.status === statusFilter);
+                    const pageItems = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+                    return pageItems.length > 0 && pageItems.every((i) => selected.has(i.id));
+                  })()}
+                />
+              </TableCell>
               <TableCell>流程名称</TableCell>
               <TableCell>执行节点</TableCell>
               <TableCell>状态</TableCell>
@@ -283,7 +350,7 @@ export default function Instances() {
               if (!loading && filtered.length === 0) {
                 return (
                   <TableRow>
-                    <TableCell colSpan={7}>
+                    <TableCell colSpan={8}>
                       <Box
                         sx={{
                           display: 'flex',
@@ -308,7 +375,15 @@ export default function Instances() {
               };
 
               return (
-                <TableRow key={inst.id} hover>
+                <TableRow key={inst.id} hover selected={selected.has(inst.id)}>
+                  {/* 选择框 */}
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      size="small"
+                      checked={selected.has(inst.id)}
+                      onChange={() => toggleSelect(inst.id)}
+                    />
+                  </TableCell>
                   {/* 流程名称 */}
                   <TableCell>
                     <Typography variant="body2" fontWeight={600}>

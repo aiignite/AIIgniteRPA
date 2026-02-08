@@ -88,6 +88,7 @@ export const instanceApi = {
     api.post('/instances/', data),
   stop: (id: string) => api.post(`/instances/${id}/stop`),
   delete: (id: string) => api.delete(`/instances/${id}`),
+  batchDelete: (ids: string[]) => api.post('/instances/batch-delete', ids),
 };
 
 // Schedule APIs

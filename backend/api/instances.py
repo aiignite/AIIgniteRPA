@@ -353,3 +353,32 @@ def agent_callback(
 
     db.commit()
     return {"message": "ok"}
+
+
+@router.post("/batch-delete")
+def batch_delete_instances(
+    ids: list[str] = [],
+    db: Session = Depends(get_db),
+):
+    """批量删除实例。"""
+    if not ids:
+        return {"deleted": 0}
+    deleted = 0
+    for id_str in ids:
+        try:
+            uid = UUID(id_str)
+        except ValueError:
+            continue
+        inst = db.query(WorkflowInstance).filter(WorkflowInstance.id == uid).first()
+        if not inst:
+            continue
+        # 停止运行中的
+        executor = _running_executors.get(id_str)
+        if executor:
+            executor.stop()
+        # 删除关联日志
+        db.query(ExecutionLog).filter(ExecutionLog.instance_id == uid).delete()
+        db.delete(inst)
+        deleted += 1
+    db.commit()
+    return {"deleted": deleted}
