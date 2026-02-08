@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Box, Grid, Card, CardContent, Typography, Table, TableBody,
   TableCell, TableContainer, TableHead, TableRow, Paper,
   CircularProgress, TextField, MenuItem, Select, FormControl,
   InputLabel, Chip, IconButton, Tooltip, Collapse, Checkbox,
-  FormControlLabel, InputAdornment, TablePagination,
+  FormControlLabel, InputAdornment, TablePagination, Alert,
 } from '@mui/material';
 import { useTheme, alpha } from '@mui/material/styles';
 import type { SelectChangeEvent } from '@mui/material';
@@ -193,6 +194,9 @@ function LogRow({ log }: { log: LogEntry }) {
 
 export default function Logs() {
   const theme = useTheme();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const instanceIdParam = searchParams.get('instance_id') || '';
+
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [stats, setStats] = useState<LogStats>({
     total: 0, info: 0, warnings: 0, errors: 0,
@@ -210,11 +214,12 @@ export default function Logs() {
   const fetchData = useCallback(async () => {
     try {
       const params: Record<string, string> = {};
+      if (instanceIdParam) params.instance_id = instanceIdParam;
       if (search.trim()) params.search = search.trim();
       if (level) params.level = level;
       const [logsRes, statsRes] = await Promise.all([
         logApi.list(params),
-        logApi.stats(),
+        logApi.stats(instanceIdParam || undefined),
       ]);
       setLogs(logsRes.data as LogEntry[]);
       setStats(statsRes.data as LogStats);
@@ -223,7 +228,7 @@ export default function Logs() {
     } finally {
       setLoading(false);
     }
-  }, [search, level]);
+  }, [search, level, instanceIdParam]);
 
   useEffect(() => {
     setLoading(true);
@@ -345,6 +350,20 @@ export default function Logs() {
           );
         })}
       </Grid>
+
+      {/* 实例筛选提示 */}
+      {instanceIdParam && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          onClose={() => {
+            searchParams.delete('instance_id');
+            setSearchParams(searchParams);
+          }}
+        >
+          当前仅显示实例 <strong>{instanceIdParam.slice(0, 8)}…</strong> 的日志，点击关闭查看全部
+        </Alert>
+      )}
 
       {/* 过滤栏 */}
       <Paper

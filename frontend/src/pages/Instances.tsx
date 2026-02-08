@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -107,6 +108,7 @@ const LOG_LEVEL_ICON: Record<string, React.ReactElement> = {
 /* ------------------------------------------------------------------ */
 
 export default function Instances() {
+  const navigate = useNavigate();
   /* ---- 状态 ---- */
   const [instances, setInstances] = useState<Instance[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,6 +119,7 @@ export default function Instances() {
   // 日志对话框
   const [logDialogOpen, setLogDialogOpen] = useState(false);
   const [logDialogTitle, setLogDialogTitle] = useState('');
+  const [logInstanceId, setLogInstanceId] = useState<string>('');
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
 
@@ -169,6 +172,7 @@ export default function Instances() {
   /* ---- 查看日志 ---- */
   const handleViewLogs = async (instance: Instance) => {
     setLogDialogTitle(`日志 - ${instance.workflow_name}`);
+    setLogInstanceId(instance.id);
     setLogDialogOpen(true);
     setLogsLoading(true);
     setLogs([]);
@@ -527,6 +531,15 @@ export default function Instances() {
           )}
         </DialogContent>
         <DialogActions>
+          <Button
+            size="small"
+            onClick={() => {
+              setLogDialogOpen(false);
+              navigate(`/logs?instance_id=${logInstanceId}`);
+            }}
+          >
+            在日志页查看详情
+          </Button>
           <Button onClick={() => setLogDialogOpen(false)}>关闭</Button>
         </DialogActions>
       </Dialog>
