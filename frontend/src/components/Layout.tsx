@@ -39,6 +39,7 @@ import {
 } from '@mui/icons-material';
 import { ThemeModeContext, AuthContext } from '../App';
 import CommandPalette from './CommandPalette';
+import ShortcutHelp from './ShortcutHelp';
 
 const DEFAULT_DRAWER_WIDTH = 260;
 const MIN_DRAWER_WIDTH = 200;
@@ -61,6 +62,7 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuAnchor, setUserMenuAnchor] = useState<null | HTMLElement>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [shortcutOpen, setShortcutOpen] = useState(false);
   const [compact, setCompact] = useState(() => localStorage.getItem('rpa-sidebar-compact') === 'true');
   const [drawerWidth, setDrawerWidth] = useState(() =>
     localStorage.getItem('rpa-sidebar-compact') === 'true' ? COMPACT_DRAWER_WIDTH : DEFAULT_DRAWER_WIDTH
@@ -89,12 +91,17 @@ export default function Layout() {
     };
   }, []);
 
-  // 全局快捷键 Ctrl+K / Cmd+K 打开命令面板
+  // 全局快捷键 Ctrl+K / Cmd+K 打开命令面板，? 打开快捷键帮助
   useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
         setCmdOpen((prev) => !prev);
+      }
+      // 按 ? 键（非输入框内）打开快捷键帮助
+      if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName)) {
+        e.preventDefault();
+        setShortcutOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleGlobalKey);
@@ -383,6 +390,9 @@ export default function Layout() {
 
       {/* 命令面板 Ctrl+K / Cmd+K */}
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+
+      {/* 快捷键帮助 ? */}
+      <ShortcutHelp open={shortcutOpen} onClose={() => setShortcutOpen(false)} />
     </Box>
   );
 }

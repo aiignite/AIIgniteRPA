@@ -288,9 +288,14 @@ export default function Instances() {
         }}
       >
         <Box>
-          <Typography variant="h4" fontWeight={700}>
-            运行实例
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Typography variant="h4" fontWeight={700}>
+              运行实例
+            </Typography>
+            {instances.length > 0 && (
+              <Chip label={`${instances.length} 条`} size="small" color="primary" variant="outlined" />
+            )}
+          </Box>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             查看和管理流程执行实例
           </Typography>

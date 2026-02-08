@@ -239,7 +239,12 @@ export default function Workflows() {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Box>
-          <Typography variant="h4">流程管理</Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Typography variant="h4">流程管理</Typography>
+            {workflows.length > 0 && (
+              <Chip label={`${workflows.length} 个`} size="small" color="primary" variant="outlined" />
+            )}
+          </Box>
           <Typography variant="body2" color="text.secondary">
             创建和管理自动化流程
           </Typography>

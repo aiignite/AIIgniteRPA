@@ -296,9 +296,14 @@ export default function Logs() {
         }}
       >
         <Box>
-          <Typography variant="h4" fontWeight={700}>
-            执行日志
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Typography variant="h4" fontWeight={700}>
+              执行日志
+            </Typography>
+            {stats.total > 0 && (
+              <Chip label={`${stats.total} 条`} size="small" color="primary" variant="outlined" />
+            )}
+          </Box>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             查看流程执行的详细日志记录
           </Typography>
