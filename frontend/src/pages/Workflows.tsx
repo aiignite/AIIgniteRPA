@@ -49,6 +49,8 @@ interface Workflow {
   status: string;
   node_count: number;
   run_count: number;
+  last_run_status: string | null;
+  last_run_at: string | null;
   updated_at: string;
 }
 
@@ -398,6 +400,21 @@ export default function Workflows() {
                           size="small"
                           variant="outlined"
                           color="info"
+                        />
+                      )}
+                      {wf.last_run_status && (
+                        <Chip
+                          label={
+                            wf.last_run_status === 'completed' ? '最近成功' :
+                            wf.last_run_status === 'failed' ? '最近失败' :
+                            wf.last_run_status === 'running' ? '运行中' : `最近: ${wf.last_run_status}`
+                          }
+                          size="small"
+                          color={
+                            wf.last_run_status === 'completed' ? 'success' :
+                            wf.last_run_status === 'failed' ? 'error' :
+                            wf.last_run_status === 'running' ? 'warning' : 'default'
+                          }
                         />
                       )}
                     </Box>

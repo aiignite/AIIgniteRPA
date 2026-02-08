@@ -423,7 +423,12 @@ export default function Dashboard() {
                   </TableHead>
                   <TableBody>
                     {recentInstances.map((inst) => (
-                      <TableRow key={inst.id} hover>
+                      <TableRow
+                        key={inst.id}
+                        hover
+                        sx={{ cursor: 'pointer' }}
+                        onClick={() => navigate(`/logs?instance_id=${inst.id}`)}
+                      >
                         <TableCell>
                           <Typography variant="body2" fontWeight={500}>
                             {inst.workflow_name}

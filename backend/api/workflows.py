@@ -64,6 +64,7 @@ def list_workflows(
     # 批量查询每个流程的执行次数
     wf_ids = [wf.id for wf in workflows]
     run_counts: dict = {}
+    last_runs: dict = {}
     if wf_ids:
         counts = (
             db.query(WorkflowInstance.workflow_id, func.count(WorkflowInstance.id))
@@ -73,11 +74,24 @@ def list_workflows(
         )
         run_counts = {wid: cnt for wid, cnt in counts}
 
+        # 最近一次执行状态（子查询取每个 workflow 最新实例）
+        from sqlalchemy import desc
+        for wid in wf_ids:
+            last_inst = (
+                db.query(WorkflowInstance.status, WorkflowInstance.created_at)
+                .filter(WorkflowInstance.workflow_id == wid)
+                .order_by(desc(WorkflowInstance.created_at))
+                .first()
+            )
+            if last_inst:
+                last_runs[wid] = (last_inst.status, last_inst.created_at)
+
     result = []
     for wf in workflows:
         owner_name = ""
         if wf.owner:
             owner_name = wf.owner.display_name or wf.owner.username
+        lr = last_runs.get(wf.id)
         item = WorkflowListResponse(
             id=wf.id,
             name=wf.name,
@@ -87,6 +101,8 @@ def list_workflows(
             tags=wf.tags or [],
             node_count=len(wf.nodes_data) if wf.nodes_data else 0,
             run_count=run_counts.get(wf.id, 0),
+            last_run_status=lr[0] if lr else None,
+            last_run_at=lr[1] if lr else None,
             owner_name=owner_name,
             created_at=wf.created_at,
             updated_at=wf.updated_at,

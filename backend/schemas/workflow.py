@@ -52,6 +52,8 @@ class WorkflowListResponse(BaseModel):
     tags: List[str]
     node_count: int = 0
     run_count: int = 0
+    last_run_status: Optional[str] = None
+    last_run_at: Optional[datetime] = None
     owner_name: str = ""
     created_at: datetime
     updated_at: datetime
